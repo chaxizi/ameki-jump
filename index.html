@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#eee7ff" />
+    <meta name="description" content="和雨纪 Ameki 一起跳过一个个彩色积木。" />
+    <title>Ameki Jump</title>
+    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="icon" type="image/png" href="./src/assets/blocks-icon.png" />
+  </head>
+  <body>
+    <main class="game">
+      <h1 class="game-title">Ameki Jump</h1>
+      <section class="playfield" aria-label="跳跃游戏" aria-describedby="controls-hint" data-state="loading">
+        <div class="scene" id="scene" aria-hidden="true"></div>
+        <header class="hud">
+          <output class="score" id="score" aria-label="当前分数" aria-live="off">0</output>
+          <button class="restart icon-button" id="restart" type="button" aria-label="重开" title="重开" disabled>
+            <i class="restart-icon" aria-hidden="true"></i>
+          </button>
+        </header>
+        <p class="sr-only" id="controls-hint">按住屏幕、跳跃按钮或空格键，松手起跳。</p>
+        <p class="sr-only" id="status" role="status" aria-atomic="true"></p>
+        <noscript><p class="notice">开启 JavaScript 后即可试玩。</p></noscript>
+        <div class="jump-control" id="jump-control">
+          <div class="sr-only" role="meter" id="power-meter" aria-label="跳跃力度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+          <button class="jump icon-button" id="jump" type="button" aria-label="按住蓄力，松手跳跃" disabled>
+            <i class="jump-icon" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="result" id="result" role="group" aria-labelledby="result-title" hidden>
+          <div class="result-panel">
+            <h2 id="result-title" class="sr-only">本局结束</h2>
+            <p class="result-score" id="result-score" aria-label="本局得分"></p>
+            <p class="result-best" id="result-best"></p>
+            <button class="retry" id="retry" type="button">再跳一次</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

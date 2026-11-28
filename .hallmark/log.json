@@ -1,0 +1,39 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "Dusk",
+  "axes": [
+   "game canvas",
+   "fixed controls",
+   "ink and amber",
+   "native viewport",
+   "compact score",
+   "single stage"
+  ],
+  "hero": "none",
+  "nav": "none",
+  "footer": "none",
+  "imagery": "live city stage with an in-game screenshot fallback",
+  "photos": [],
+  "entry": "original local game",
+  "fingerprint": [
+   "top scoreboard",
+   "full-width 3D stage",
+   "single control rail",
+   "brass signal",
+   "navless screen",
+   "responsive crop"
+  ],
+  "sections": [
+   "title and scores",
+   "playfield",
+   "jump controls"
+  ],
+  "signature": "Ameki crosses wet roofs in a Three.js streetscape",
+  "waived": [],
+  "prompt": "Playable Ameki Jump prototype in an independent local repository",
+  "date": "2026-11-28",
+  "mode": "build"
+ }
+]

@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light;
+  --color-page: #faf8ff;
+  --color-playfield: #eee7ff;
+  --color-control: #f9f5ff;
+  --color-paper: #fffcff;
+  --color-ink: #30235e;
+  --color-muted: #5f527f;
+  --color-accent: #6749d5;
+  --color-accent-hover: #5638c4;
+  --color-focus: #352081;
+  --color-white: #fffefa;
+  --color-score-gold: #ffda72;
+  --color-score-edge: #4b346b;
+  --color-aligned: #ffaa65;
+  --color-veil: #d0bdf171;
+  --color-edge: #b8a2e56b;
+  --color-empty: #fffcff9e;
+  --shadow-control: 0 7px 14px #5940982c;
+  --shadow-frame: 0 16px 45px #5a3e9524;
+  --font-body: system-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+}
