@@ -23,3 +23,9 @@ npm run preview
 产物位于 `dist/`，使用相对资源路径。正式接入时可将 `dist/` 的完整内容放到主站的 `games/ameki-jump/` 路径。
 
 玩法和场景在 `src/game/`。`src/assets/ameki.glb` 来自已审阅的布偶版模型，合并了相同的内嵌贴图。建模源码和布料原图在 `art/ameki/`。
+
+## 许可证
+
+本项目原创源代码（含 `art/ameki/character.mjs`）、文档和项目图标 `src/assets/blocks-icon.png` 采用 [MIT 许可证](LICENSE)。
+
+Ameki 角色形象及相关素材的再利用以相应权利人的授权为准。相关文件包括 `src/assets/ameki.glb`、`art/ameki/minky.png` 和包含角色的 `src/assets/playground.webp`。第三方依赖遵循各自的许可证。
