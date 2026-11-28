@@ -20,7 +20,7 @@ npm run build
 npm run preview
 ```
 
-产物位于 `dist/`，使用相对资源路径。正式接入时可将 `dist/` 的完整内容放到主站的 `games/ameki-jump/` 路径。
+产物位于 `dist/`，使用相对资源路径。推送到 `main` 后，[GitHub Actions](https://github.com/chaxizi/ameki-jump/actions/workflows/deploy.yml) 会构建并发布到 [GitHub Pages](https://chaxizi.github.io/ameki-jump/)。[个人网站的小游戏页面](https://chxizi.pages.dev/#/games/ameki-jump) 嵌入这个地址，游戏发布成功后刷新即可玩到新版。首次配置时，仓库的 Settings → Pages → Source 选择 GitHub Actions。
 
 玩法和场景在 `src/game/`。`src/assets/ameki.glb` 来自已审阅的布偶版模型，合并了相同的内嵌贴图。建模源码和布料原图在 `art/ameki/`。
 

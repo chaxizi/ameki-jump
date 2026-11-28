@@ -152,6 +152,10 @@ button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 5p
   .jump-control { bottom: 0.8rem; }
 }
 
+.is-embedded .game { width: 100%; padding: 0; }
+.is-embedded .game-title { position: absolute; width: 1px; height: 1px; overflow: clip; clip-path: inset(50%); white-space: nowrap; }
+.is-embedded .playfield { height: 100dvh; min-height: 0; border-radius: 0; box-shadow: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .score-popup-number { transform: translate(-50%, -75%); animation-name: flat-points; }
   .playfield[data-state='ready'][data-first='true'] .jump-control::before { animation: none; display: none; }
