@@ -8,7 +8,6 @@ const mix = T.MathUtils.lerp
 const clamp = T.MathUtils.clamp
 const cream = 0xf4e5d6
 const frost = 0xf3f5ff
-const paleBlue = 0xacc7f2
 const leftRight = [-1,1]
 let clothMaps
 
@@ -341,98 +340,155 @@ function wing(parent, sign, palettes){
   tube(item,palettes.wingThread,outline.getSpacedPoints(95).slice(0,-1),.008,true)
   const inner=[[.0,-.13],[.129,-.153],[.228,-.117],[.216,-.055],[.171,.005],
     [.245,.117],[.267,.224],[.232,.282],[.157,.281],[.068,.202],[.015,.111],[-.047,.026]]
-  applique(item,palettes.royal,inner.map(([x,y])=>[x*sign,y]),(x,y)=>bulge(x,y)+.061,.041)
+  const lining=inner.map(([x,y])=>[x*sign,y])
+  applique(item,palettes.wingLining,lining,(x,y)=>bulge(x,y)+.061,.041)
+  applique(item,palettes.wingLining,lining,(x,y)=>bulge(x,y)-.024,.076)
   return item
 }
 
-function hair(parent,mats){
-  const scalp=(u,v)=>{
-    const angle=u*TAU
-    const front=(1+Math.cos(angle))*.5
-    const edge=.160+.871*front**3.65
-    const y=mix(edge,1.452,v)
-    const [w,d,z]=sampleProfile(headShape,Math.min(1.429,y-.010))
-    const cap=mix(.033,.023,v)*T.MathUtils.smoothstep(1-v,0,.030)
-    const wr=w*(1-T.MathUtils.smoothstep(y,1.427,1.453))+.001+cap,dr=d*(1-T.MathUtils.smoothstep(y,1.427,1.453))+.001+cap
-    return [signedPow(Math.sin(angle),.806)*wr,y,signedPow(Math.cos(angle),.806)*dr+z]
-  }
-  mesh(parent,grid(46,80,scalp,false,true),mats.sky)
-  for(const sign of leftRight)wing(parent,sign,mats)
-
+function backHair(parent,material){
   const back=group(parent,'BackHair',0,1.137,-.27)
   const rear=group(back,'',0,-1.137,.27)
   rear.rotation.y=Math.PI
-  const depth=(x,y)=>{
-    const [w,d,z]=sampleProfile(headShape,clamp(y,.36,1.411))
-    const tailDrop=T.MathUtils.smoothstep(y,-.54,.35)
-    const width=w+.055+(.08*(1-tailDrop))
-    const contour=Math.max(.013,1-Math.abs(x/width)**2.48)**(1/2.48)
-    return (-z+d*contour)*(.68+.32*tailDrop)+.040
-  }
-  const mantle=[
-    [0,1.392],[.246,1.385],[.430,1.309],[.565,1.141],[.642,.944],
-    [.712,.576],[.754,.232],[.721,-.151],[.596,-.375],[.442,-.431],
-    [.316,-.369],[.193,-.442],[.036,-.424],[-.123,-.385],[-.283,-.448],
-    [-.436,-.410],[-.628,-.398],[-.739,-.219],[-.755,.206],
-    [-.712,.538],[-.636,.906],[-.545,1.136],[-.413,1.315],[-.239,1.377]
+
+  // The same cross section forms the outside and inside of the felt, with rounded edges.
+  const hemline=[
+    [0,-.25],[.075,-.416],[.126,-.484],[.195,-.369],
+    [.252,-.415],[.332,-.574],[.393,-.493],[.455,-.370],
+    [.52,-.455],[.604,-.601],[.659,-.532],[.723,-.389],
+    [.781,-.439],[.843,-.532],[.896,-.465],[.954,-.383],[1,-.245]
   ]
-  applique(rear,mats.underHair,mantle,depth,.033,[0,.440])
-  const drape=(x,y,offset)=>depth(x,y)+offset*(1-T.MathUtils.smoothstep(y,.68,1.33))-.018*T.MathUtils.smoothstep(y,1,1.32)
-  function dye(flap,start,end){
-    const p=flap.geometry.getAttribute('position')
-    const colors=[]
-    const top=new T.Color(start),tip=new T.Color(end)
-    for(let i=0;i<p.count;i++){
-      colors.push(...top.clone().lerp(tip,1-T.MathUtils.smoothstep(p.getY(i),-.62,.53)))
-    }
-    flap.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const partings=[.185,.449,.719,.925]
+  const roots=new T.Color(0x9fb8e8)
+  const lengths=new T.Color(0xa8bced)
+  const ends=new T.Color(0xc9b4dc)
+  const cloth=grid(84,156,(u,v)=>{
+    const circle=u*TAU
+    const across=(1-Math.cos(circle))*.5
+    const flow=1-(1-v)**1.34
+    const [tip]=sampleProfile(hemline,across)
+    const y=mix(1.438,tip,flow)
+    const [w,d,z]=sampleProfile(headShape,clamp(y-.010,.410,1.429))
+    const drape=T.MathUtils.smoothstep(flow,.018,.30)
+    const belowHead=1-T.MathUtils.smoothstep(y,-.53,.27)
+    const tips=T.MathUtils.smoothstep(flow,.58,1)
+    const side=Math.abs(across-.5)*2
+    const sway=.133*Math.sin(flow*3.65)*(1-.31*side)-.104*flow**2
+    const curl=.087*tips*Math.sin(TAU*(across-.12))
+    const angle=(across-.5)*mix(2.86,2.45,belowHead)+sway+curl
+    const grain=Math.cos(TAU*(across*12+.22*Math.sin(flow*2.8)))
+    const creaseWidth=mix(.051,.036,tips)
+    const grooves=partings.reduce((sum,seam)=>sum+Math.exp(-(((across-seam)/creaseWidth)**2)),0)
+    const loft=drape*(.020-mix(.028,.051,tips)*grooves+.003*grain)
+    const edge=clamp((1-flow)/.13,0,1)
+    const thickness=drape*.024*Math.sqrt(1-(1-edge)**2)
+    const crownEdge=.160+.871*((1-Math.cos(angle))*.5)**3.65
+    const crownV=clamp((y-crownEdge)/(1.452-crownEdge),0,1)
+    const cap=mix(.033,.023,crownV)*T.MathUtils.smoothstep(1-crownV,0,.030)+.001
+    const crownScale=1-T.MathUtils.smoothstep(y,1.427,1.453)
+    const x=signedPow(Math.sin(angle),.806)*(w*crownScale+mix(cap-.014,.060,drape)-.026*belowHead)
+    const depth=signedPow(Math.cos(angle),.806)*(d*crownScale+mix(cap-.014,.055,drape)-.102*belowHead)-z
+    const headClearance=.082*T.MathUtils.smoothstep(y,-.38,.18)*(1-T.MathUtils.smoothstep(y,.62,1.07))
+    const tipCurl=tips*(.060+.029*Math.cos(TAU*(across*3.5+.14)))
+    const surface=depth+drape*(.070*side**2+.028*belowHead)+headClearance+tipCurl+loft+thickness*Math.sin(circle)
+    const color=roots.clone().lerp(lengths,1-T.MathUtils.smoothstep(y,.35,1.21))
+      .lerp(ends,1-T.MathUtils.smoothstep(y,-.59,.22))
+      .multiplyScalar(1+drape*(.012*grain-.046*grooves))
+    return [x,y,surface,...color]
+  },true,true)
+  setSurfaceUVs(cloth)
+  mesh(rear,cloth,material)
+  return back
+}
+
+const fringeLine=[
+  [-1.10,.59],[-.94,.70],[-.80,.85],[-.67,.862],[-.54,.816],[-.478,.788],
+  [-.412,.82],[-.335,.881],[-.267,.945],[-.227,.983],[-.194,.950],
+  [-.143,.874],[-.093,.787],[-.058,.742],[-.022,.731],[.010,.756],
+  [.045,.711],[.083,.698],[.115,.731],[.147,.816],[.176,.917],
+  [.211,.997],[.239,.973],[.303,.900],[.386,.827],[.461,.784],
+  [.519,.791],[.620,.854],[.743,.877],[.955,.70],[1.10,.59],
+]
+const fringePartings=[-.221,.216]
+const crownBlue=new T.Color(0x9fb8e8)
+const fringeBlue=new T.Color(0xb1c7ef)
+
+function hairline(angle){
+  const forehead=(1+Math.cos(angle))*.5
+  const sides=.160+.871*forehead**3.65
+  const [front]=sampleProfile(fringeLine,angle)
+  return mix(front,sides,T.MathUtils.smoothstep(Math.abs(angle),.82,1.12))
+}
+
+function crownSurface(angle,y,edge){
+  const v=clamp((y-edge)/(1.452-edge),0,1)
+  const [w,d,offset]=sampleProfile(headShape,Math.min(1.429,y-.010))
+  const cap=mix(.033,.023,v)*T.MathUtils.smoothstep(1-v,0,.030)
+  const taper=1-T.MathUtils.smoothstep(y,1.427,1.453)
+  const front=1-T.MathUtils.smoothstep(Math.abs(angle),.60,1.11)
+  const drop=1-v
+  const sweep=.30*drop*(1-drop)+.105*(1-drop)**2
+  const partings=fringePartings.reduce((sum,part)=>sum+Math.exp(-(((angle-part+sweep)/.058)**2)),0)
+  const centerFold=.49*Math.exp(-(((angle-.010+sweep*1.65)/.047)**2))
+  const grooves=partings+centerFold
+  const turnIn=1-T.MathUtils.smoothstep(v,0,.110)
+  const tipTaper=mix(.62,1,T.MathUtils.smoothstep(v,.010,.17))
+  const volume=front*T.MathUtils.smoothstep(drop,.045,.32)*((.036-.021*grooves)*tipTaper-.063*turnIn)
+  const roundedCrown=.022*T.MathUtils.smoothstep(y,1.375,1.432)*Math.sqrt(clamp((1.452-y)/.020,0,1))
+  const radius=cap+roundedCrown+.001
+  const x=signedPow(Math.sin(angle),.806)*(w*taper+radius+volume*.34)
+  const z=signedPow(Math.cos(angle),.806)*(d*taper+radius+volume)+offset
+  const tint=front*T.MathUtils.smoothstep(drop,.28,.85)
+  const color=crownBlue.clone().lerp(fringeBlue,tint*.84)
+    .multiplyScalar(1-.048*grooves*tint)
+  return [x,y,z,...color]
+}
+
+function crownHair(parent,material){
+  return mesh(parent,grid(88,288,(u,v)=>{
+    const angle=(u-.5)*TAU
+    const edge=hairline(angle)
+    const y=mix(edge,1.452,v)
+    return crownSurface(angle,y,edge)
+  },false,true),material)
+}
+
+function crownFront(x,y){
+  let left=-Math.PI/2,right=Math.PI/2
+  for(let i=0;i<17;i++){
+    const angle=(left+right)*.5
+    if(crownSurface(angle,y,hairline(angle))[0]<x)left=angle
+    else right=angle
+  }
+  const angle=(left+right)*.5
+  return crownSurface(angle,y,hairline(angle))[2]
+}
+
+function crownJewels(parent,mats){
+  const headJewels=group(parent,'HeadJewels')
+  const surface=(x,y)=>crownFront(x,y)+.005
+  function pearls(points){
+    const path=new T.CatmullRomCurve3(points.map(([x,y])=>vec(x,y,0)))
+    const positions=path.getSpacedPoints(Math.ceil(path.getLength()/.019))
+    beads(headJewels,mats.pearl,positions.map(({x,y})=>[x,y,surface(x,y)+.006]),.011)
   }
   for(const sign of leftRight){
-    const wing=[
-      [.43,1.212],[.567,1.16],[.646,.955],[.712,.662],[.77,.300],
-      [.812,-.077],[.817,-.343],[.769,-.528],[.697,-.594],
-      [.603,-.435],[.556,-.282],[.536,-.105],[.470,.124],[.382,.420],
-      [.346,.704],[.359,.978]
-    ].map(([x,y])=>[x*sign,y])
-    dye(applique(rear,mats.gradient,wing,(x,y)=>drape(x,y,.060),.036,[sign*.617,.44]),
-      0xa9beed,0xc9b8e2)
-    const middle=[
-      [.192,1.285],[.331,1.257],[.471,1.131],[.533,.890],[.532,.551],
-      [.575,.213],[.597,-.124],[.557,-.363],[.475,-.534],[.377,-.610],
-      [.306,-.407],[.244,-.222],[.189,-.061],[.134,.207],[.106,.468],
-      [.084,.765],[.106,1.067]
-    ].map(([x,y])=>[x*sign,y])
-    dye(applique(rear,mats.gradient,middle,(x,y)=>drape(x,y,.087),.044,[sign*.327,.35]),
-      0x9eb6e9,0xbaabdb)
-    const inside=[
-      [.022,1.319],[.135,1.285],[.247,1.168],[.321,.935],[.347,.657],
-      [.346,.390],[.389,.135],[.415,-.040],[.348,-.194],[.220,-.298],
-      [.150,-.427],[.098,-.302],[.059,-.165],[.012,.104],[-.018,.418],
-      [-.032,.717],[-.040,.990],[-.035,1.181]
-    ].map(([x,y])=>[x*sign,y])
-    dye(applique(rear,mats.gradient,inside,(x,y)=>drape(x,y,.117),.049,[sign*.166,.49]),
-      0xb0c2ed,0xc7b5df)
-    const line=[[.696,.021],[.718,-.168],[.728,-.342],[.714,-.493]]
-    tube(rear,mats.hairThread,line.map(([x,y])=>[x*sign,y,depth(x*sign,y)+.080]),.005)
+    pearls([[0,1.354],[sign*.135,1.281],[sign*.274,1.253],[sign*.406,1.251],[sign*.514,1.277]])
+    pearls([[0,1.356],[sign*.151,1.342],[sign*.291,1.347],[sign*.423,1.302],[sign*.513,1.278]])
+    const flower=bloom(headJewels,mats.flower,mats.button,sign*.320,1.334,surface(sign*.32,1.334)+.008,.049,sign*.2)
+    flower.rotation.x=-.46
+    flower.rotation.y=sign*.38
   }
-  const apFront=(x,y)=>frontOfHead(x,Math.min(y-.005,1.408))+.030
-  const fringe=[
-    [-.475,1.237],[-.296,1.360],[-.126,1.391],[.081,1.395],[.221,1.344],
-    [.384,1.218],[.449,1.030],[.411,.883],[.366,.905],[.308,.815],
-    [.241,.807],[.166,.786],[.105,.809],[.035,.790],[-.025,.809],
-    [-.095,.814],[-.137,.844],[-.195,.927],[-.263,.972],[-.361,.978],[-.462,1.063]
-  ]
-  applique(parent,mats.fringe,fringe,apFront,.028,[.006,1.094])
-  const stitched=[
-    [[-.263,1.332],[-.312,1.242],[-.344,1.139],[-.384,1.062]],
-    [[-.009,1.356],[-.113,1.214],[-.149,1.059],[-.109,.889],[-.045,.834]],
-    [[.103,1.321],[.143,1.195],[.161,1.052],[.192,.910],[.242,.823]],
-    [[.252,1.285],[.306,1.185],[.334,1.072],[.326,.934]],
-    [[.027,.981],[.047,.886],[.100,.805]]
-  ]
-  for(const line of stitched){
-    tube(parent,mats.hairThread,line.map(([x,y])=>[x,y,apFront(x,y)+.028]),.0055)
-  }
+  pill(headJewels,mats.button,0,1.357,surface(0,1.357)+.013,.036,.033,.017).rotation.x=-.49
+  applique(headJewels,mats.teal,[[0,1.336],[.057,1.258],[.012,1.177],[-.064,1.256]],surface,.030)
+  return headJewels
+}
+
+function hair(parent,mats){
+  crownHair(parent,mats.gradient)
+  for(const sign of leftRight)wing(parent,sign,mats)
+
+  const back=backHair(parent,mats.gradient)
   const locksFront=[]
   for(const sign of leftRight){
     const side=group(parent,sign<0?'LeftFeltLock':'RightFeltLock',sign*.410,1.235,.273)
@@ -458,24 +514,8 @@ function hair(parent,mats){
     locksFront.push(side)
   }
 
-  const headJewels=group(parent,'HeadJewels')
-  const band=[[-.501,1.290],[-.395,1.365],[-.251,1.413],[-.003,1.405],
-    [.232,1.419],[.397,1.351],[.532,1.263],[.433,1.245],[.300,1.295],
-    [.153,1.346],[.008,1.355],[-.165,1.338],[-.327,1.293],[-.484,1.253]]
-  const bandSurface=(x,y)=>apFront(x,y)+.044
-  applique(headJewels,mats.ivory,band,bandSurface,.019,[.010,1.37])
-  function pearls(points){
-    const path=new T.CatmullRomCurve3(points.map(([x,y])=>vec(x,y,bandSurface(x,y)+.024)))
-    beads(headJewels,mats.pearl,path.getSpacedPoints(Math.ceil(path.getLength()/.021)),.011)
-  }
-  for(const sign of leftRight){
-    pearls([[0,1.354],[sign*.135,1.281],[sign*.274,1.253],[sign*.406,1.251],[sign*.514,1.277]])
-    pearls([[0,1.356],[sign*.151,1.342],[sign*.291,1.347],[sign*.423,1.302],[sign*.513,1.278]])
-    bloom(headJewels,mats.flower,mats.button,sign*.320,1.334,bandSurface(sign*.32,1.334)+.025,.049,sign*.2)
-  }
-  pill(headJewels,mats.button,0,1.357,bandSurface(0,1.357)+.027,.036,.033,.017)
-  applique(headJewels,mats.teal,[[0,1.336],[.057,1.258],[.012,1.177],[-.064,1.256]],bandSurface,.026)
-  const pin=group(parent,'ButterflyClip',-.513,1.069,apFront(-.513,1.069)+.074)
+  crownJewels(parent,mats)
+  const pin=group(parent,'ButterflyClip',-.513,1.069,frontOfHead(-.513,1.064)+.104)
   pin.rotation.set(-.12,-.49,.18)
   for(const x of [-.044,.038])pill(pin,mats.button,x,-.109,0,.024,.087,.013).rotation.z=.38
   const clip=[
@@ -678,8 +718,8 @@ export function buildCharacter(){
   if(!clothMaps)throw Error('Cloth texture is not ready')
   const m={
     ivory:fabric(cream), icing:fabric(frost,{side:T.DoubleSide}), petticoat:fabric(0xe2e5fa,{side:T.DoubleSide}),
-    sky:fabric(0x9fb8e8), underHair:fabric(0x8da5d5), gradient:fabric(0xffffff,{vertexColors:true}), fringe:fabric(paleBlue),
-    navy:fabric(0x19294d),royal:fabric(0x235fb5),teal:fabric(0x5bbacb),button:fabric(0xf6ca49),
+    gradient:fabric(0xffffff,{vertexColors:true}),
+    navy:fabric(0x19294d),wingLining:fabric(0x9ac7f2),teal:fabric(0x5bbacb),button:fabric(0xf6ca49),
     pearl:smooth(0xf4e9d4,{roughness:.26,metalness:.06}),flower:fabric(0xabc9f6),
     wingThread:smooth(0xa8b1ce),hairThread:smooth(0x647499),
     front:fabric(0xc3d1ed), skirt:fabric(0xaecbe6,{side:T.DoubleSide}),
