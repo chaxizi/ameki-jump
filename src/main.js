@@ -1,21 +1,25 @@
-import { TAU, chargeFor, crossedDanceMilestone, guideFor, nextPlatform, planJump, scoreLanding, startPlatform } from './game/course.js'
+import { TAU, chargeFor, crossedDanceMilestone, guideFor, nextPlatform, planChestLaunch, planJump, scoreLanding, startPlatform } from './game/course.js'
+import { createGameAudio } from './game/audio.js'
 import { FLOOR_Y } from './game/playground.js'
 import { createScene } from './game/scene.js'
 
 const stage = document.querySelector('.playfield')
 const scoreLabel = document.querySelector('#score')
 const status = document.querySelector('#status')
+const platformHint = document.querySelector('#platform-hint')
 const jumpControl = document.querySelector('#jump-control')
 const jumpButton = document.querySelector('#jump')
 const powerMeter = document.querySelector('#power-meter')
 const retryButton = document.querySelector('#retry')
 const restartButton = document.querySelector('#restart')
+const soundButton = document.querySelector('#sound')
 const result = document.querySelector('#result')
 const resultTitle = document.querySelector('#result-title')
 const resultScore = document.querySelector('#result-score')
 const resultBest = document.querySelector('#result-best')
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const bestKey = 'ameki-jump:best'
+const muteKey = 'ameki-jump:muted'
 const lerp = (from, to, t) => from + (to - from) * t
 const gestureDurations = { wave: 1790, dance: 2170 }
 
@@ -28,10 +32,15 @@ function readBest() {
   }
 }
 
+function readMuted() {
+  try { return localStorage.getItem(muteKey) === '1' } catch { return false }
+}
+
 function showUnavailable() {
   stage.dataset.state = 'unavailable'
   jumpButton.disabled = true
   restartButton.disabled = true
+  soundButton.disabled = true
   resultTitle.classList.remove('sr-only')
   resultTitle.textContent = '画面暂时打不开'
   resultScore.hidden = true
@@ -44,6 +53,18 @@ function showUnavailable() {
 
 async function play() {
   const view = await createScene(document.querySelector('#scene'))
+  let savedMuted = readMuted()
+  const audio = createGameAudio({
+    muted: savedMuted,
+    onChange(on, muted) {
+      soundButton.setAttribute('aria-pressed', String(on))
+      soundButton.title = on ? '关闭声音' : '开启声音'
+      if (muted !== savedMuted) {
+        savedMuted = muted
+        try { localStorage.setItem(muteKey, muted ? '1' : '0') } catch { /* Keep the sound setting for this session. */ }
+      }
+    },
+  })
   let current
   let target
   let position
@@ -88,7 +109,7 @@ async function play() {
     const percent = Math.round(value * 100)
     jumpControl.style.setProperty('--charge', `${percent}%`)
     powerMeter.setAttribute('aria-valuenow', String(percent))
-    const aligned = current.index === 0 && value >= guide[0] && value <= guide[1]
+    const aligned = (current.index === 0 || target.kind === 'chest') && value >= guide[0] && value <= guide[1]
     jumpControl.dataset.aligned = String(aligned)
     view.setAim(aligned)
   }
@@ -105,12 +126,18 @@ async function play() {
     }
   }
 
+  function aimAtTarget() {
+    guide = guideFor(position, target)
+    platformHint.hidden = target.kind !== 'chest'
+  }
+
   function reset(focusButton = false) {
+    audio.clear()
     current = startPlatform
     target = nextPlatform(current)
     position = { x: current.x, y: current.y, z: current.z }
     trail = []
-    guide = guideFor(position, target)
+    aimAtTarget()
     score = 0
     centerStreak = 0
     input = null
@@ -137,12 +164,14 @@ async function play() {
     started = pressedAt
     setState('charging')
     showPower(0)
+    void audio.startCharge(pressedAt, guide)
     view.setPlayer(position, 0.11, target.direction, { faceNow: true })
     return true
   }
 
   function cancel() {
     if (state !== 'charging') return
+    audio.stopCharge()
     input = null
     setState('ready')
     scheduleWave()
@@ -154,13 +183,19 @@ async function play() {
     if (state !== 'charging' || source !== input) return
     const charge = chargeFor(releasedAt - started)
     input = null
-    started = performance.now()
-    jump = planJump(position, current, target, charge)
-    jump.flip = !motion.matches && Math.random() < 0.1
-    touchedFloor = false
+    const flight = planJump(position, current, target, charge)
+    flight.flip = !motion.matches && Math.random() < 0.1
     showPower(charge)
+    launch(flight, charge, performance.now())
+  }
+
+  function launch(flight, charge, now) {
+    started = now
+    jump = flight
+    touchedFloor = false
     view.setAim(false)
     setState('air')
+    void audio.takeOff(jump.duration, charge, started, jump.assisted)
   }
 
   function land(now) {
@@ -168,29 +203,41 @@ async function play() {
     position = { x: jump.x, y: jump.y, z: jump.z }
     setState('recovery')
     if (!jump.landing) {
+      audio.stopFlight()
       centerStreak = 0
       view.hideTarget()
       return
     }
     view.feedback(position.x, position.y, position.z, jump.perfect, now)
     if (jump.landing === target) {
+      const bounce = target.kind === 'chest' && jump.perfect
       const previousScore = score
-      const { streak, points } = scoreLanding(centerStreak, jump.perfect)
+      const { streak, points } = jump.assisted ? { streak: centerStreak, points: 1 } : scoreLanding(centerStreak, jump.perfect)
       centerStreak = streak
+      audio.land(jump.perfect ? 'perfect' : 'normal', streak)
       updateScore(points)
       view.showPoints(position, points, jump.perfect)
-      danceQueued = crossedDanceMilestone(previousScore, score)
-      status.textContent = `${jump.perfect ? `连续命中圆心 ${streak} 次，` : ''}获得 ${points} 分，当前 ${score} 分。`
+      danceQueued ||= crossedDanceMilestone(previousScore, score)
       trail = [...trail.slice(-1), current]
       current = target
       target = nextPlatform(current, position)
       stage.dataset.first = 'false'
       view.setRoute(trail, current, target)
+      view.touchPlatform(current, jump.perfect, now)
+      aimAtTarget()
+      const feedback = bounce ? '箱盖打开，自动弹射。' :
+        jump.assisted ? '弹射落地。' :
+        jump.perfect ? `连续命中圆心 ${streak} 次，` : ''
+      const hint = target.kind === 'chest' ? '下一块是弹射箱，踩中圆心可以自动弹射。' : ''
+      status.textContent = `${feedback}获得 ${points} 分，当前 ${score} 分。${hint}`
+      if (current.kind === 'earbuds') audio.playCaseMelody()
+      if (bounce) launch(planChestLaunch(position, target), 0.72, performance.now())
     } else {
       centerStreak = 0
+      audio.land('normal')
       status.textContent = '停在原地，可以再跳一次。'
+      aimAtTarget()
     }
-    guide = guideFor(position, target)
   }
 
   function finish() {
@@ -263,6 +310,7 @@ async function play() {
         view.setPlayer({ ...position, y }, lerp(1.26, 1.54, t), jump.direction)
         if (y < FLOOR_Y && !touchedFloor) {
           touchedFloor = true
+          audio.land('miss')
           view.feedback(position.x, FLOOR_Y, position.z, false, now)
         }
         if (t === 1) finish()
@@ -298,19 +346,25 @@ async function play() {
     release(event.code, event.timeStamp)
   })
   window.addEventListener('blur', cancel)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel() })
+  document.addEventListener('visibilitychange', () => {
+    audio.setHidden(document.hidden || state === 'unavailable')
+    if (document.hidden) cancel()
+  })
   window.addEventListener('storage', event => { if (event.key === bestKey) best = Math.max(best, readBest()) })
   view.canvas.addEventListener('webglcontextlost', () => {
     cancelAnimationFrame(animationFrame)
+    audio.setHidden(true)
     input = null
     state = 'unavailable'
     view.canvas.hidden = true
     showUnavailable()
   })
   restartButton.addEventListener('click', () => reset(true))
+  soundButton.addEventListener('click', audio.toggle)
   retryButton.addEventListener('click', () => { if (state === 'ended') reset(true) })
 
   restartButton.disabled = false
+  soundButton.disabled = !audio.available
   jumpButton.disabled = false
   reset()
   view.draw(performance.now(), 0, motion.matches)

@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { outlineRadius, TAU } from './course.js'
+import { box, piece } from './platform-mesh.js'
+import { makeToyPlatform } from './toy-platforms.js'
 
 export const FLOOR_Y = -0.83
 export const FLOOR_COLOR = 0xeee7ff
 
-const box = new RoundedBoxGeometry(1, 1, 1, 2, 0.085)
 const disc = new THREE.CylinderGeometry(1, 1, 1, 48)
 const taper = new THREE.CylinderGeometry(1, 0.86, 1, 48)
 const ball = new THREE.IcosahedronGeometry(1, 1)
@@ -38,14 +38,6 @@ function outlineGeometry(kind, steps) {
 const flower = outlineGeometry('flower', 100)
 const lantern = outlineGeometry('lantern', 6)
 
-function piece(parent, geometry, material, x, y, z, w, h, depth) {
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.position.set(x, y, z)
-  mesh.scale.set(w, h, depth)
-  parent.add(mesh)
-  return mesh
-}
-
 export function makePlatform(platform) {
   const group = new THREE.Group()
   const { x, y, z, halfX, halfZ, kind } = platform
@@ -53,6 +45,11 @@ export function makePlatform(platform) {
   const width = halfX * 2
   const depth = halfZ * 2
   const height = y - FLOOR_Y
+  const toy = makeToyPlatform(group, platform, height)
+  if (toy) {
+    toy.update?.(performance.now(), false)
+    return { group, ...toy }
+  }
   let animate
 
   function layer(geometry, shade, lower, upper, w, d) {
@@ -108,7 +105,17 @@ export function makePlatform(platform) {
     layer(box, 'periwinkle', -0.31, 0, width, depth)
   }
   animate?.(0)
-  return { group, animate }
+  let lastSeconds = 0
+  return {
+    group,
+    update(now, reducedMotion) {
+      const seconds = reducedMotion ? 0 : now / 1000
+      if (!animate || lastSeconds === seconds) return false
+      lastSeconds = seconds
+      animate(seconds)
+      return true
+    },
+  }
 }
 
 export function makeTargetMarker() {
@@ -126,6 +133,8 @@ export function makeTargetMarker() {
     group,
     setPlatform(platform, now) {
       group.position.set(platform.x, platform.y + 0.018, platform.z)
+      const scale = Math.min(1, platform.halfX / 1.02, platform.halfZ / 1.02)
+      group.scale.set(scale, 1, scale)
       group.visible = true
       pulseUntil = now + 2100
     },

@@ -1,4 +1,4 @@
-const MAX_HOLD_MS = 1180
+export const MAX_HOLD_MS = 1180
 const MIN_DISTANCE = 1.58
 const MAX_DISTANCE = 6.42
 const PERFECT_RADIUS = 0.33
@@ -12,23 +12,43 @@ const styles = {
   lantern: { kind: 'lantern', halfX: 1.24, halfZ: 1.24, y: 0.23 },
   disc: { kind: 'disc', halfX: 1.16, halfZ: 1.16, y: -0.08 },
   stack: { kind: 'stack', halfX: 1.05, halfZ: 1.05, y: 0.31 },
+  chest: { kind: 'chest', halfX: 1.11, halfZ: 1.11, y: 0.33 },
+  clock: { kind: 'clock', halfX: 1.29, halfZ: 0.94, y: 0.24 },
+  puzzle: { kind: 'puzzle', halfX: 0.97, halfZ: 0.97, y: 0.39 },
+  cat: { kind: 'cat', halfX: 1.11, halfZ: 1.02, y: 0.19 },
+  rabbit: { kind: 'rabbit', halfX: 0.91, halfZ: 0.89, y: 0.15 },
+  button: { kind: 'button', halfX: 0.67, halfZ: 0.67, y: -0.19, perfectRadius: 0.21 },
+  earbuds: { kind: 'earbuds', halfX: 1.23, halfZ: 0.85, y: -0.12, cornerRatio: 0.48 },
 }
-const stylesInOrder = [styles.cube, styles.tile, styles.flower, styles.lantern, styles.disc, styles.stack]
+const courseStyles = [
+  styles.tile, styles.flower, styles.chest, styles.clock,
+  styles.puzzle, styles.cat, styles.button, styles.lantern,
+  styles.earbuds, styles.rabbit, styles.disc, styles.button,
+  styles.stack, styles.clock, styles.puzzle, styles.cube,
+]
 const courseTurns = [1, -1, -1, 1, -1, 1, 1, -1]
+const openingDistances = [3.7, 4.4]
 
 export const startPlatform = { ...styles.cube, index: 0, x: 0, z: 0 }
+
+function turnsRight(index) {
+  return courseTurns[(index - 1) % courseTurns.length] === 1
+}
 
 export function nextPlatform(from, origin = from) {
   const index = from.index + 1
   const variation = ((index * 73) % 151) / 150
-  const distance = index === 1 ? 3.7 : index === 2 ? 4.4 : 3.65 + variation * 1.77
-  const right = courseTurns[(index - 1) % courseTurns.length] === 1
+  const style = courseStyles[(index - 1) % courseStyles.length]
+  const distance = openingDistances[index - 1] ??
+    (style.kind === 'button' ? 3.7 + variation * 0.85 : 3.65 + variation * 1.77)
+  const right = turnsRight(index)
   return {
-    ...stylesInOrder[index % stylesInOrder.length],
+    ...style,
     index,
     x: origin.x - (right ? 0 : distance),
     z: origin.z - (right ? distance : 0),
     direction: right ? Math.PI : -Math.PI / 2,
+    exitDirection: turnsRight(index + 1) ? Math.PI : -Math.PI / 2,
   }
 }
 
@@ -52,17 +72,21 @@ export function crossedDanceMilestone(previousScore, score) {
 
 export function guideFor(from, target) {
   const distance = Math.hypot(target.x - from.x, target.z - from.z)
-  return [powerForDistance(distance - PERFECT_RADIUS), powerForDistance(distance + PERFECT_RADIUS)]
+  const radius = target.perfectRadius ?? PERFECT_RADIUS
+  return [powerForDistance(distance - radius), powerForDistance(distance + radius)]
 }
 
 function contains(platform, x, z) {
   const dx = x - platform.x
   const dz = z - platform.z
-  if (platform.kind === 'disc' || platform.kind === 'flower' || platform.kind === 'lantern') {
+  if (platform.kind === 'disc' || platform.kind === 'flower' || platform.kind === 'lantern' || platform.kind === 'button') {
     return Math.hypot(dx, dz) <= platform.halfX * outlineRadius(platform.kind, Math.atan2(dz, dx))
   }
-  const radius = 0.15
-  return Math.hypot(Math.max(0, Math.abs(dx) - platform.halfX + radius), Math.max(0, Math.abs(dz) - platform.halfZ + radius)) <= radius
+  const radiusX = platform.cornerRatio ? platform.halfX * platform.cornerRatio : 0.15
+  const radiusZ = platform.cornerRatio ? platform.halfZ * platform.cornerRatio : 0.15
+  const cornerX = Math.max(0, Math.abs(dx) - platform.halfX + radiusX) / radiusX
+  const cornerZ = Math.max(0, Math.abs(dz) - platform.halfZ + radiusZ) / radiusZ
+  return Math.hypot(cornerX, cornerZ) <= 1
 }
 
 export function outlineRadius(kind, angle) {
@@ -90,10 +114,27 @@ export function planJump(from, platform, target, charge) {
     z,
     y: landing?.y ?? from.y + (target.y - from.y) * Math.min(1, distance / targetDistance),
     landing,
-    perfect: landing === target && offset <= PERFECT_RADIUS,
+    perfect: landing === target && offset <= (target.perfectRadius ?? PERFECT_RADIUS),
     direction: target.direction,
     duration: 520 + distance * 38,
     height: 0.78 + charge * 0.94,
     short: distance < targetDistance,
+  }
+}
+
+export function planChestLaunch(from, target) {
+  const distance = Math.hypot(target.x - from.x, target.z - from.z)
+  return {
+    from,
+    x: target.x,
+    y: target.y,
+    z: target.z,
+    landing: target,
+    perfect: false,
+    assisted: true,
+    direction: target.direction,
+    duration: 515 + distance * 43,
+    height: 1.73,
+    short: false,
   }
 }

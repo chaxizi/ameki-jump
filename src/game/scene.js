@@ -76,7 +76,7 @@ export async function createScene(container) {
   let dirty = true
   let wasAnimating = false
   let lastPlatformFrame = -1
-  let animatePlatforms = []
+  let lastReducedMotion
 
   function frame() {
     const dx = next.x - current.x
@@ -107,6 +107,7 @@ export async function createScene(container) {
     for (const [index, item] of worldPlatforms) {
       if (immediate || !visible.some(platform => platform.index === index)) {
         item.group.removeFromParent()
+        item.dispose?.()
         worldPlatforms.delete(index)
       }
     }
@@ -116,8 +117,6 @@ export async function createScene(container) {
       worldPlatforms.set(platform.index, item)
       platforms.add(item.group)
     }
-    animatePlatforms = [worldPlatforms.get(current.index), worldPlatforms.get(next.index)]
-      .map(item => item.animate).filter(Boolean)
     lastPlatformFrame = -1
     frame()
     targetMarker.setPlatform(next, performance.now())
@@ -152,6 +151,10 @@ export async function createScene(container) {
   return {
     canvas: renderer.domElement,
     setRoute,
+    touchPlatform(platform, perfect, now) {
+      worldPlatforms.get(platform.index)?.touch?.(perfect, now)
+      lastPlatformFrame = -1
+    },
     setPlayer(position, pose, direction, { roll = 0, faceNow = false } = {}) {
       gestureStartFacing = undefined
       ameki.pose(pose, roll)
@@ -206,13 +209,17 @@ export async function createScene(container) {
       const markerMoving = targetMarker.update(now, reducedMotion, linedUp)
       const landingMoving = landingEffect.update(now, reducedMotion)
       const animating = markerMoving || landingMoving
-      const platformFrame = reducedMotion ? 0 : Math.floor(now / 42)
-      const platformMoving = platformFrame !== lastPlatformFrame && animatePlatforms.length > 0
-      if (!(dirty || moving || turning || animating || wasAnimating || platformMoving)) return
-      if (platformMoving) {
-        for (const animate of animatePlatforms) animate(platformFrame * 0.042)
+      const platformFrame = Math.floor(now / 42)
+      let platformMoving = false
+      if (platformFrame !== lastPlatformFrame || reducedMotion !== lastReducedMotion) {
+        for (const item of worldPlatforms.values()) {
+          if (item.update?.(now, reducedMotion)) platformMoving = true
+        }
         lastPlatformFrame = platformFrame
+        lastReducedMotion = reducedMotion
       }
+      if (!(dirty || moving || turning || animating || wasAnimating || platformMoving)) return
+      if (platformMoving) renderer.shadowMap.needsUpdate = true
 
       const easing = reducedMotion ? 1 : 1 - Math.exp(-8 * delta)
       if (moving) {
