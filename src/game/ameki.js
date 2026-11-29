@@ -43,23 +43,38 @@ export async function loadAmeki() {
   const neutral = [body, head, leftArm, rightArm, leftElbow, rightElbow].map(node => [node, node.quaternion.clone()])
   const rightShoulderX = rightArm.position.x
   let gesturing = false
+  let pet
+  let petHead
+
+  function restoreNeutral() {
+    for (const [node, rotation] of neutral) node.quaternion.copy(rotation)
+    rightArm.position.x = rightShoulderX
+  }
 
   return {
     player,
-    pose(time, roll = 0) {
+    setPet(model) {
+      pet = model
+      petHead = pet.getObjectByName('Head')
+      body.add(pet)
+    },
+    pose(time, pitch = 0, roll = 0) {
       if (gesturing) {
-        for (const [node, rotation] of neutral) node.quaternion.copy(rotation)
-        rightArm.position.x = rightShoulderX
+        restoreNeutral()
         gesturing = false
       }
+      if (pet) pet.visible = false
       sample(time)
-      pivot.rotation.x = roll
+      pivot.rotation.set(pitch, 0, roll)
     },
-    gesture(kind, progress) {
+    gesture(kind, progress, reducedMotion) {
       if (!gesturing) sample(0)
+      restoreNeutral()
       gesturing = true
-      pivot.rotation.x = 0
-      const weight = THREE.MathUtils.smoothstep(progress, 0.02, 0.22) * (1 - THREE.MathUtils.smoothstep(progress, 0.77, 1))
+      pivot.rotation.set(0, 0, 0)
+      if (pet) pet.visible = false
+      const ease = THREE.MathUtils.smoothstep(progress, 0.02, 0.22) * (1 - THREE.MathUtils.smoothstep(progress, 0.77, 1))
+      const weight = ease * (reducedMotion ? 0.43 : 1)
       if (kind === 'wave') {
         const wave = Math.sin(progress * Math.PI * 9)
         body.rotation.z = -0.075 * weight
@@ -69,6 +84,39 @@ export async function loadAmeki() {
         rightElbow.rotation.set(-0.055 - 0.26 * weight, 0, (0.51 + wave * 0.42) * weight)
         return 0
       }
+      if (kind === 'stretch') {
+        const stretch = Math.sin(progress * Math.PI) * weight
+        body.rotation.x = -0.16 * stretch
+        head.rotation.x = -0.16 * stretch
+        leftArm.rotation.set(-0.5 * weight, 0, -0.62 - 2.01 * weight)
+        rightArm.rotation.set(-0.5 * weight, 0, 0.62 + 2.01 * weight)
+        leftElbow.rotation.x = rightElbow.rotation.x = -0.35 * stretch
+        return 0.044 * stretch
+      }
+      if (kind === 'bow') {
+        body.rotation.x = 0.53 * weight
+        head.rotation.x = 0.15 * weight
+        leftArm.rotation.set(-0.27 * weight, 0, -0.62 + 0.51 * weight)
+        rightArm.rotation.set(-0.27 * weight, 0, 0.62 - 0.51 * weight)
+        leftElbow.rotation.x = rightElbow.rotation.x = -0.66 * weight
+        return 0
+      }
+      if (kind === 'cuddle' && pet) {
+        const hold = reducedMotion ? ease * 0.88 : ease
+        const petting = Math.sin(progress * Math.PI * 6) * weight
+        body.rotation.z = 0.094 * weight
+        head.rotation.set(0.26 * weight, -0.16 * weight, 0.17 * weight)
+        leftArm.rotation.set(-0.92 * hold, 0.13 * hold, -0.62 + 0.82 * hold)
+        leftElbow.rotation.set(-0.53 * hold, 0, 0.73 * hold)
+        rightArm.rotation.set((-1.42 + 0.195 * petting) * hold, 0, 0.62 - (1.03 - 0.21 * petting) * hold)
+        rightElbow.rotation.set(-0.48 * hold, 0, -0.26 * hold)
+        pet.visible = ease > 0.03
+        pet.position.set(-0.133, -0.067 + 0.071 * hold, 0.378 + 0.076 * hold)
+        pet.scale.setScalar(0.438 * ease)
+        pet.rotation.set(-0.055, -0.12 + 0.095 * petting, -0.14)
+        petHead.rotation.z = -0.053 * petting
+        return 0
+      }
       const beat = Math.sin(progress * Math.PI * 6)
       body.rotation.z = beat * 0.26 * weight
       head.rotation.z = -beat * 0.32 * weight
@@ -76,7 +124,7 @@ export async function loadAmeki() {
       rightArm.rotation.set(-0.53 * weight, -0.07, 0.62 + (1 - beat * 0.33) * weight)
       leftElbow.rotation.x = -0.055 - 0.49 * weight
       rightElbow.rotation.x = -0.055 - 0.49 * weight
-      return Math.abs(beat) * 0.15 * weight
+      return reducedMotion ? 0 : Math.abs(beat) * 0.15 * weight
     },
   }
 }

@@ -2,7 +2,6 @@ import { MAX_HOLD_MS } from './course.js'
 import { renderRainGardenMusic } from './rain-garden-music.js'
 
 const holdLength = MAX_HOLD_MS / 1000
-const chargeSteps = [0, 0.16, 0.35, 0.54, 0.69, 0.81, 0.91, 1]
 const chimes = [
   [587.33, 739.99, 880],
   [659.25, 783.99, 987.77],
@@ -147,34 +146,37 @@ export function createGameAudio({ muted, onChange }) {
     if (muted || hidden) return
     const cue = {}
     chargeCue = cue
-    if (!await wake() || chargeCue !== cue) return
+    if (isOn()) updateMix()
+    else if (!await wake() || chargeCue !== cue) return
     const elapsed = Math.max(0, (performance.now() - pressedAt) / 1000)
-    if (elapsed >= holdLength) return
+    const duration = holdLength - elapsed
+    if (duration < 0.025) return
     const bus = connectCue(cue)
     const now = context.currentTime + 0.005
-    const enter = Math.max(0, guide[0]) * holdLength
-    const leave = Math.min(1, guide[1]) * holdLength
-    const hasWindow = leave > enter
-    const warning = Math.max(0, enter - 0.19)
-
-    chargeSteps.forEach((power, index) => {
-      const offset = power * holdLength
-      if (offset < elapsed && (index !== 0 || elapsed > 0.07)) return
-      if (hasWindow && offset >= warning - 0.04 && offset <= leave) return
-      const pitch = 230 * 2 ** power
-      const at = now + Math.max(0, offset - elapsed)
-      tone(bus, at, index % 2 ? 0.09 : 0.13, { pitch, end: pitch * 0.94, volume: index % 2 ? 0.105 : 0.16, wave: 'triangle' })
-    })
-
-    if (!hasWindow || elapsed >= leave) return
-    if (elapsed <= warning && warning < enter) {
-      const at = now + warning - elapsed
-      tone(bus, at, 0.09, { pitch: 739.99, end: 698.46, volume: 0.16 })
+    const enter = Math.max(0, guide[0])
+    const leave = Math.max(enter, Math.min(1, guide[1]))
+    const pitch = new Float32Array(96)
+    const swell = new Float32Array(96)
+    for (let i = 0; i < pitch.length; i += 1) {
+      const t = i / (pitch.length - 1)
+      const power = (elapsed + t * duration) / holdLength
+      const throughWindow = Math.max(0, Math.min(leave - enter, power - enter))
+      // The glide briefly flattens and warms as it passes through the center window.
+      pitch[i] = 168 * 2 ** (1.33 * (power - 0.78 * throughWindow))
+      const center = leave > enter ? (power - (enter + leave) / 2) / ((leave - enter) / 2) : 3
+      const edge = Math.min(1, t * duration / 0.095, (1 - t) * duration / 0.12)
+      swell[i] = Math.sin(edge * Math.PI / 2) * (0.078 + 0.023 * Math.exp(-(center ** 2)))
     }
-    const at = now + Math.max(0, enter - elapsed)
-    const duration = leave - Math.max(enter, elapsed)
-    tone(bus, at, duration, { pitch: 987.77, volume: 0.22 })
-    tone(bus, at, Math.min(0.1, duration), { pitch: 1479.98, volume: 0.085 })
+
+    for (const [harmonic, volume] of [[1, 1], [2, 0.16]]) {
+      const oscillator = context.createOscillator()
+      const envelope = context.createGain()
+      oscillator.frequency.setValueCurveAtTime(pitch.map(value => value * harmonic), now, duration)
+      envelope.gain.setValueCurveAtTime(swell.map(value => value * volume), now, duration)
+      oscillator.connect(envelope).connect(bus)
+      oscillator.start(now)
+      oscillator.stop(now + duration)
+    }
   }
 
   async function takeOff(milliseconds, charge, launchedAt, assisted) {

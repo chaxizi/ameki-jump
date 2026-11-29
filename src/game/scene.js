@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { loadAmeki } from './ameki.js'
+import { loadYuhuatang } from './yuhuatang.js'
 import { FLOOR_COLOR, FLOOR_Y, makeLandingEffect, makePlatform, makeTargetMarker } from './playground.js'
 
 const viewOffset = new THREE.Vector3(9, 9.4, 9)
@@ -48,13 +49,21 @@ export async function createScene(container) {
   scene.add(fill, bounce, sun, sun.target, floor, shadows, platforms, targetMarker.group, landingEffect.group)
 
   let ameki
+  let yuhuatang
   try {
-    ameki = await loadAmeki()
+    [ameki, yuhuatang] = await Promise.all([
+      loadAmeki(),
+      loadYuhuatang().catch(error => { console.warn('Could not load Yuhuatang.', error); return null }),
+    ])
   } catch (error) {
     renderer.dispose()
     throw error
   }
   scene.add(ameki.player)
+  if (yuhuatang) {
+    ameki.setPet(yuhuatang.carry)
+    scene.add(yuhuatang.nap)
+  }
   container.append(renderer.domElement)
 
   const focus = new THREE.Vector3()
@@ -72,7 +81,7 @@ export async function createScene(container) {
   let gestureStartFacing
   let current
   let next
-  let linedUp = false
+  let napOnRoute = false
   let dirty = true
   let wasAnimating = false
   let lastPlatformFrame = -1
@@ -119,7 +128,15 @@ export async function createScene(container) {
     }
     lastPlatformFrame = -1
     frame()
-    targetMarker.setPlatform(next, performance.now())
+    targetMarker.setPlatform(next)
+    if (yuhuatang) {
+      napOnRoute = current.index % 8 === 2
+      const alongZ = next.direction === Math.PI
+      const x = THREE.MathUtils.lerp(current.x, next.x, 0.3) - (alongZ ? 2.95 : 0)
+      const z = THREE.MathUtils.lerp(current.z, next.z, 0.3) - (alongZ ? 0 : 2.95)
+      yuhuatang.nap.position.set(x, FLOOR_Y, z)
+      yuhuatang.nap.visible = napOnRoute
+    }
     sun.target.position.set(wantedFocus.x, 0, wantedFocus.z)
     sun.position.copy(sun.target.position).add(sunOffset)
     shadows.position.x = floor.position.x = wantedFocus.x
@@ -150,20 +167,35 @@ export async function createScene(container) {
 
   return {
     canvas: renderer.domElement,
+    hasYuhuatang: Boolean(yuhuatang),
     setRoute,
+    compressPlatform(amount) {
+      if (!current) return 0
+      const { group } = worldPlatforms.get(current.index)
+      const scale = 1 - amount
+      if (group.scale.y !== scale) {
+        group.scale.y = scale
+        group.position.y = FLOOR_Y + (current.y - FLOOR_Y) * scale
+        dirty = true
+        renderer.shadowMap.needsUpdate = true
+      }
+      return group.position.y - current.y
+    },
     touchPlatform(platform, perfect, now) {
       worldPlatforms.get(platform.index)?.touch?.(perfect, now)
       lastPlatformFrame = -1
     },
-    setPlayer(position, pose, direction, { roll = 0, faceNow = false } = {}) {
+    setPlayer(position, pose, direction, { pitch = 0, roll = 0, faceNow = false } = {}) {
       gestureStartFacing = undefined
-      ameki.pose(pose, roll)
+      ameki.pose(pose, pitch, roll)
+      if (yuhuatang) yuhuatang.nap.visible = napOnRoute
       placePlayer(position)
       desiredFacing = direction
       if (faceNow) facing = direction
     },
-    performGesture(position, kind, progress) {
-      const lift = ameki.gesture(kind, progress)
+    performGesture(position, kind, progress, reducedMotion) {
+      const lift = ameki.gesture(kind, progress, reducedMotion)
+      if (yuhuatang) yuhuatang.nap.visible = napOnRoute && kind !== 'cuddle'
       placePlayer(position, lift)
       gestureStartFacing ??= facing
       const blend = THREE.MathUtils.smoothstep(progress, 0, 0.2)
@@ -187,10 +219,6 @@ export async function createScene(container) {
       positionPopups()
       dirty = true
     },
-    setAim(aligned) {
-      if (linedUp !== aligned) dirty = true
-      linedUp = aligned
-    },
     clearFeedback() {
       landingEffect.clear()
       for (const { element } of popups) element.remove()
@@ -206,15 +234,14 @@ export async function createScene(container) {
       const turn = shortestTurn(facing, desiredFacing)
       const turning = Math.abs(turn) > 0.001
       const moving = focus.distanceToSquared(wantedFocus) > 0.00001 || Math.abs(wantedSpan - span) > 0.001
-      const markerMoving = targetMarker.update(now, reducedMotion, linedUp)
-      const landingMoving = landingEffect.update(now, reducedMotion)
-      const animating = markerMoving || landingMoving
+      const animating = landingEffect.update(now, reducedMotion)
       const platformFrame = Math.floor(now / 42)
       let platformMoving = false
       if (platformFrame !== lastPlatformFrame || reducedMotion !== lastReducedMotion) {
         for (const item of worldPlatforms.values()) {
           if (item.update?.(now, reducedMotion)) platformMoving = true
         }
+        if (yuhuatang?.nap.visible && yuhuatang.breathe(now, reducedMotion)) platformMoving = true
         lastPlatformFrame = platformFrame
         lastReducedMotion = reducedMotion
       }

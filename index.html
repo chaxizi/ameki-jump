@@ -18,6 +18,18 @@
         <header class="hud">
           <output class="score" id="score" aria-label="当前分数" aria-live="off">0</output>
           <div class="hud-actions">
+            <div class="gesture-control" id="gesture-control">
+              <button class="gesture-toggle icon-button" id="gesture-toggle" type="button" aria-label="雨纪的动作" aria-controls="gesture-list" aria-expanded="false" title="雨纪的动作" disabled>
+                <i class="gesture-icon" aria-hidden="true"></i>
+              </button>
+              <div class="gesture-list" id="gesture-list" role="group" aria-label="选择待机动作" hidden>
+                <button type="button" data-gesture="wave">挥手</button>
+                <button type="button" data-gesture="dance">跳舞</button>
+                <button type="button" data-gesture="stretch">伸懒腰</button>
+                <button type="button" data-gesture="bow">鞠躬</button>
+                <button type="button" data-gesture="cuddle">抱抱雨花糖</button>
+              </div>
+            </div>
             <button class="sound icon-button" id="sound" type="button" aria-label="游戏声音" aria-pressed="false" title="开启声音" disabled>
               <i class="sound-icon" aria-hidden="true"></i>
             </button>

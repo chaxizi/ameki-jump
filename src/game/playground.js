@@ -119,34 +119,14 @@ export function makePlatform(platform) {
 }
 
 export function makeTargetMarker() {
-  const group = new THREE.Group()
-  const outline = new THREE.MeshBasicMaterial({ color: 0x5543b0 })
-  const center = new THREE.MeshBasicMaterial({ color: 0xfff9ec })
-  const halo = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })
-  const pulse = piece(group, ring, halo, 0, 0, 0, 0.45, 1, 0.45)
-  piece(group, dot, outline, 0, 0.004, 0, 0.235, 1, 0.235)
-  piece(group, ring, center, 0, 0.007, 0, 0.21, 1, 0.21)
-  piece(group, dot, center, 0, 0.007, 0, 0.079, 1, 0.079)
-  let pulseUntil = 0
-
+  const marker = new THREE.Mesh(dot, new THREE.MeshBasicMaterial({ color: 0xfffdfa, toneMapped: false }))
   return {
-    group,
-    setPlatform(platform, now) {
-      group.position.set(platform.x, platform.y + 0.018, platform.z)
-      const scale = Math.min(1, platform.halfX / 1.02, platform.halfZ / 1.02)
-      group.scale.set(scale, 1, scale)
-      group.visible = true
-      pulseUntil = now + 2100
-    },
-    update(now, reducedMotion, linedUp) {
-      const animating = group.visible && !reducedMotion && now < pulseUntil
-      const t = animating ? 1 - ((pulseUntil - now) % 1050) / 1050 : 0
-      pulse.visible = linedUp || animating
-      const size = linedUp ? 0.52 : 0.27 + t * 0.38
-      pulse.scale.set(size, 1, size)
-      halo.opacity = linedUp ? 0.92 : 0.65 * (1 - t)
-      center.color.setHex(linedUp ? 0xffef98 : 0xfff9ec)
-      return animating
+    group: marker,
+    setPlatform(platform) {
+      marker.position.set(platform.x, platform.y + 0.022, platform.z)
+      const radius = Math.max(0.057, Math.min(0.078, platform.halfX * 0.088))
+      marker.scale.set(radius, 1, radius)
+      marker.visible = true
     },
   }
 }

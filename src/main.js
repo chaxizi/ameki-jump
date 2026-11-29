@@ -1,4 +1,4 @@
-import { TAU, chargeFor, crossedDanceMilestone, guideFor, nextPlatform, planChestLaunch, planJump, scoreLanding, startPlatform } from './game/course.js'
+import { TAU, chargeFor, crossedDanceMilestone, guideFor, nextPlatform, pickJumpTrick, planChestLaunch, planJump, scoreLanding, startPlatform } from './game/course.js'
 import { createGameAudio } from './game/audio.js'
 import { FLOOR_Y } from './game/playground.js'
 import { createScene } from './game/scene.js'
@@ -13,6 +13,9 @@ const powerMeter = document.querySelector('#power-meter')
 const retryButton = document.querySelector('#retry')
 const restartButton = document.querySelector('#restart')
 const soundButton = document.querySelector('#sound')
+const gestureControl = document.querySelector('#gesture-control')
+const gestureButton = document.querySelector('#gesture-toggle')
+const gestureList = document.querySelector('#gesture-list')
 const result = document.querySelector('#result')
 const resultTitle = document.querySelector('#result-title')
 const resultScore = document.querySelector('#result-score')
@@ -21,7 +24,13 @@ const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const bestKey = 'ameki-jump:best'
 const muteKey = 'ameki-jump:muted'
 const lerp = (from, to, t) => from + (to - from) * t
-const gestureDurations = { wave: 1790, dance: 2170 }
+const gestureDurations = { wave: 1790, dance: 2170, stretch: 2280, bow: 1680, cuddle: 3450 }
+const idleGestures = ['wave', 'stretch', 'bow', 'cuddle']
+
+function toggleGestureList(open) {
+  gestureList.hidden = !open
+  gestureButton.setAttribute('aria-expanded', String(open))
+}
 
 function readBest() {
   try {
@@ -41,6 +50,8 @@ function showUnavailable() {
   jumpButton.disabled = true
   restartButton.disabled = true
   soundButton.disabled = true
+  gestureButton.disabled = true
+  toggleGestureList(false)
   resultTitle.classList.remove('sr-only')
   resultTitle.textContent = '画面暂时打不开'
   resultScore.hidden = true
@@ -82,8 +93,10 @@ async function play() {
   let touchedFloor = false
   let displayedPower = -1
   let gesture = null
-  let nextWaveAt = 0
+  let nextGestureAt = 0
   let danceQueued = false
+  let compression = 0
+  let idleIndex = 0
 
   function canCharge() {
     return state === 'ready' || (state === 'recovery' && Boolean(jump.landing))
@@ -93,14 +106,27 @@ async function play() {
     state = nextState
     stage.dataset.state = state
     jumpButton.setAttribute('aria-disabled', String(!canCharge() && state !== 'charging'))
+    gestureButton.disabled = state !== 'ready'
+    if (gestureButton.disabled) toggleGestureList(false)
   }
 
-  function scheduleWave(now = performance.now()) {
-    nextWaveAt = now + 6500 + Math.random() * 4800
+  function scheduleGesture(now = performance.now()) {
+    nextGestureAt = now + 6100 + Math.random() * 4200
   }
 
-  function startGesture(kind, now) {
-    gesture = { kind, started: now }
+  function startGesture(kind, now, requested = false) {
+    gesture = { kind, started: now, requested }
+  }
+
+  function compress(amount) {
+    compression = amount
+    return view.compressPlatform(amount)
+  }
+
+  function showChargePose(power, faceNow = false) {
+    const bend = Math.sqrt(power)
+    const offset = compress(motion.matches ? 0 : lerp(0.013, 0.11, bend))
+    view.setPlayer({ ...position, y: position.y + offset }, lerp(0.11, 0.59, bend), target.direction, { faceNow })
   }
 
   function showPower(value) {
@@ -111,7 +137,6 @@ async function play() {
     powerMeter.setAttribute('aria-valuenow', String(percent))
     const aligned = (current.index === 0 || target.kind === 'chest') && value >= guide[0] && value <= guide[1]
     jumpControl.dataset.aligned = String(aligned)
-    view.setAim(aligned)
   }
 
   function updateScore(points) {
@@ -133,6 +158,8 @@ async function play() {
 
   function reset(focusButton = false) {
     audio.clear()
+    compress(0)
+    toggleGestureList(false)
     current = startPlatform
     target = nextPlatform(current)
     position = { x: current.x, y: current.y, z: current.z }
@@ -143,7 +170,8 @@ async function play() {
     input = null
     gesture = null
     danceQueued = false
-    scheduleWave()
+    idleIndex = 0
+    scheduleGesture()
     result.hidden = true
     stage.dataset.first = 'true'
     setState('ready')
@@ -152,7 +180,7 @@ async function play() {
     view.clearFeedback()
     view.setRoute(trail, current, target, true)
     view.setPlayer(position, 0, target.direction)
-    status.textContent = '按住蓄力，目标亮起时松手。'
+    status.textContent = '按住蓄力，松手起跳。'
     if (focusButton) jumpButton.focus({ preventScroll: true })
   }
 
@@ -165,7 +193,7 @@ async function play() {
     setState('charging')
     showPower(0)
     void audio.startCharge(pressedAt, guide)
-    view.setPlayer(position, 0.11, target.direction, { faceNow: true })
+    showChargePose(0, true)
     return true
   }
 
@@ -173,8 +201,9 @@ async function play() {
     if (state !== 'charging') return
     audio.stopCharge()
     input = null
+    compress(0)
     setState('ready')
-    scheduleWave()
+    scheduleGesture()
     showPower(0)
     view.setPlayer(position, 0, target.direction)
   }
@@ -184,21 +213,21 @@ async function play() {
     const charge = chargeFor(releasedAt - started)
     input = null
     const flight = planJump(position, current, target, charge)
-    flight.flip = !motion.matches && Math.random() < 0.1
+    flight.trick = motion.matches ? null : pickJumpTrick()
     showPower(charge)
     launch(flight, charge, performance.now())
   }
 
   function launch(flight, charge, now) {
     started = now
-    jump = flight
+    jump = { ...flight, compression }
     touchedFloor = false
-    view.setAim(false)
     setState('air')
     void audio.takeOff(jump.duration, charge, started, jump.assisted)
   }
 
   function land(now) {
+    compress(0)
     started = now
     position = { x: jump.x, y: jump.y, z: jump.z }
     setState('recovery')
@@ -251,22 +280,18 @@ async function play() {
   }
 
   function animateIdle(now) {
-    if (motion.matches) {
-      if (gesture) {
-        gesture = null
-        view.setPlayer(position, 0, target.direction, { faceNow: true })
-      }
-      return
+    if (!gesture && !motion.matches && gestureList.hidden && now >= nextGestureAt) {
+      const kind = idleGestures[idleIndex++ % idleGestures.length]
+      startGesture(kind === 'cuddle' && !view.hasYuhuatang ? 'wave' : kind, now)
     }
-    if (!gesture && now >= nextWaveAt) startGesture('wave', now)
     if (!gesture) return
 
     const progress = (now - gesture.started) / gestureDurations[gesture.kind]
-    if (progress < 1) {
-      view.performGesture(position, gesture.kind, progress)
+    if (progress < 1 && (gesture.requested || !motion.matches)) {
+      view.performGesture(position, gesture.kind, progress, motion.matches)
     } else {
       gesture = null
-      scheduleWave(now)
+      scheduleGesture(now)
       view.setPlayer(position, 0, target.direction)
     }
   }
@@ -278,20 +303,24 @@ async function play() {
       animateIdle(now)
     } else if (state === 'charging') {
       const power = chargeFor(now - started)
-      if (power !== displayedPower) {
+      if (power !== displayedPower || (motion.matches && compression)) {
         showPower(power)
-        view.setPlayer(position, lerp(0.11, 0.59, Math.sqrt(power)), target.direction)
+        showChargePose(power)
       }
     } else if (state === 'air') {
       const t = Math.max(0, Math.min(1, (now - started) / jump.duration))
+      const rebound = compress(motion.matches ? 0 : jump.compression * Math.max(0, 1 - 7 * t) ** 2)
       const point = {
         x: lerp(jump.from.x, jump.x, t),
-        y: lerp(jump.from.y, jump.y, t) + 4 * jump.height * t * (1 - t),
+        y: lerp(jump.from.y, jump.y, t) + 4 * jump.height * t * (1 - t) + rebound,
         z: lerp(jump.from.z, jump.z, t),
       }
       const spinProgress = Math.max(0, Math.min(1, (t - 0.16) / 0.67))
-      const roll = jump.flip && !motion.matches ? TAU * spinProgress ** 2 * (3 - 2 * spinProgress) : 0
-      view.setPlayer(point, lerp(0.59, 1.26, t), jump.direction, { roll })
+      const spin = jump.trick && !motion.matches ? TAU * spinProgress ** 2 * (3 - 2 * spinProgress) : 0
+      view.setPlayer(point, lerp(0.59, 1.26, t), jump.direction, {
+        pitch: jump.trick === 'front' ? spin : 0,
+        roll: jump.trick === 'side' ? spin : 0,
+      })
       if (t === 1) land(now)
     } else if (state === 'recovery') {
       const t = Math.min(1, (now - started) / (jump.landing ? 250 : 430))
@@ -301,7 +330,7 @@ async function play() {
           setState('ready')
           showPower(0)
           view.setPlayer(position, 0, target.direction)
-          scheduleWave(now)
+          scheduleGesture(now)
           if (danceQueued && !motion.matches) startGesture('dance', now)
           danceQueued = false
         }
@@ -321,7 +350,12 @@ async function play() {
   }
 
   stage.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0 || event.target.closest('button:not(#jump), .result')) return
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('button:not(#jump), .result, .gesture-list')) return
+    if (!gestureList.hidden) {
+      toggleGestureList(false)
+      jumpButton.focus({ preventScroll: true })
+      return
+    }
     if (begin(event.pointerId, event.timeStamp)) stage.setPointerCapture(event.pointerId)
   })
   stage.addEventListener('lostpointercapture', event => { if (input === event.pointerId) cancel() })
@@ -333,7 +367,12 @@ async function play() {
     if (!begin('activation')) release('activation')
   })
   window.addEventListener('keydown', event => {
-    if (event.code === 'Escape') cancel()
+    if (event.code === 'Escape') {
+      if (!gestureList.hidden) {
+        toggleGestureList(false)
+        gestureButton.focus({ preventScroll: true })
+      } else cancel()
+    }
     const buttonKey = event.code === 'Enter' && event.target === jumpButton
     const jumpKey = event.code === 'Space' && (!event.target.closest?.('button') || event.target === jumpButton)
     if ((!jumpKey && !buttonKey) || event.altKey || event.ctrlKey || event.metaKey) return
@@ -361,6 +400,22 @@ async function play() {
   })
   restartButton.addEventListener('click', () => reset(true))
   soundButton.addEventListener('click', audio.toggle)
+  gestureButton.addEventListener('click', () => {
+    toggleGestureList(gestureList.hidden)
+    if (!gestureList.hidden) gestureList.querySelector('button').focus({ preventScroll: true })
+  })
+  gestureControl.addEventListener('focusout', event => {
+    if (!gestureControl.contains(event.relatedTarget)) toggleGestureList(false)
+  })
+  gestureList.querySelector('[data-gesture="cuddle"]').disabled = !view.hasYuhuatang
+  gestureList.addEventListener('click', event => {
+    const choice = event.target.closest('button[data-gesture]')
+    if (!choice || state !== 'ready') return
+    toggleGestureList(false)
+    startGesture(choice.dataset.gesture, performance.now(), true)
+    status.textContent = `雨纪正在${choice.textContent}。`
+    jumpButton.focus({ preventScroll: true })
+  })
   retryButton.addEventListener('click', () => { if (state === 'ended') reset(true) })
 
   restartButton.disabled = false

@@ -12,22 +12,29 @@ const styles = {
   lantern: { kind: 'lantern', halfX: 1.24, halfZ: 1.24, y: 0.23 },
   disc: { kind: 'disc', halfX: 1.16, halfZ: 1.16, y: -0.08 },
   stack: { kind: 'stack', halfX: 1.05, halfZ: 1.05, y: 0.31 },
-  chest: { kind: 'chest', halfX: 1.11, halfZ: 1.11, y: 0.33 },
+  chest: { kind: 'chest', halfX: 0.97, halfZ: 0.97, y: 0.84 },
   clock: { kind: 'clock', halfX: 1.29, halfZ: 0.94, y: 0.24 },
   puzzle: { kind: 'puzzle', halfX: 0.97, halfZ: 0.97, y: 0.39 },
   cat: { kind: 'cat', halfX: 1.11, halfZ: 1.02, y: 0.19 },
   rabbit: { kind: 'rabbit', halfX: 0.91, halfZ: 0.89, y: 0.15 },
   button: { kind: 'button', halfX: 0.67, halfZ: 0.67, y: -0.19, perfectRadius: 0.21 },
   earbuds: { kind: 'earbuds', halfX: 1.23, halfZ: 0.85, y: -0.12, cornerRatio: 0.48 },
+  bottle: { kind: 'bottle', halfX: 0.65, halfZ: 0.65, y: 0.18, perfectRadius: 0.21 },
+  coffee: { kind: 'coffee', halfX: 0.73, halfZ: 0.73, y: 0.03, perfectRadius: 0.23 },
+  milkTea: { kind: 'milkTea', halfX: 0.68, halfZ: 0.68, y: 0.43, perfectRadius: 0.21 },
+  crystal: { kind: 'crystal', halfX: 0.84, halfZ: 0.84, y: 0.85 },
+  anvil: { kind: 'anvil', halfX: 0.94, halfZ: 0.67, y: 0.26 },
 }
 const courseStyles = [
   styles.tile, styles.flower, styles.chest, styles.clock,
-  styles.puzzle, styles.cat, styles.button, styles.lantern,
-  styles.earbuds, styles.rabbit, styles.disc, styles.button,
-  styles.stack, styles.clock, styles.puzzle, styles.cube,
+  styles.puzzle, styles.cat, styles.bottle, styles.lantern,
+  styles.earbuds, styles.rabbit, styles.coffee, styles.crystal,
+  styles.disc, styles.milkTea, styles.stack, styles.anvil,
+  styles.clock, styles.button, styles.puzzle, styles.cube,
 ]
 const courseTurns = [1, -1, -1, 1, -1, 1, 1, -1]
 const openingDistances = [3.7, 4.4]
+const roundPlatforms = new Set(['disc', 'flower', 'lantern', 'button', 'bottle', 'coffee', 'milkTea'])
 
 export const startPlatform = { ...styles.cube, index: 0, x: 0, z: 0 }
 
@@ -40,7 +47,7 @@ export function nextPlatform(from, origin = from) {
   const variation = ((index * 73) % 151) / 150
   const style = courseStyles[(index - 1) % courseStyles.length]
   const distance = openingDistances[index - 1] ??
-    (style.kind === 'button' ? 3.7 + variation * 0.85 : 3.65 + variation * 1.77)
+    (style.perfectRadius ? 3.7 + variation * 0.85 : 3.65 + variation * 1.77)
   const right = turnsRight(index)
   return {
     ...style,
@@ -54,6 +61,11 @@ export function nextPlatform(from, origin = from) {
 
 export function chargeFor(milliseconds) {
   return Math.max(0, Math.min(1, milliseconds / MAX_HOLD_MS))
+}
+
+export function pickJumpTrick(roll = Math.random()) {
+  if (roll >= 0.1) return null
+  return roll < 0.05 ? 'front' : 'side'
 }
 
 function powerForDistance(distance) {
@@ -79,7 +91,7 @@ export function guideFor(from, target) {
 function contains(platform, x, z) {
   const dx = x - platform.x
   const dz = z - platform.z
-  if (platform.kind === 'disc' || platform.kind === 'flower' || platform.kind === 'lantern' || platform.kind === 'button') {
+  if (roundPlatforms.has(platform.kind)) {
     return Math.hypot(dx, dz) <= platform.halfX * outlineRadius(platform.kind, Math.atan2(dz, dx))
   }
   const radiusX = platform.cornerRatio ? platform.halfX * platform.cornerRatio : 0.15
