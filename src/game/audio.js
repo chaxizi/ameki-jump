@@ -2,12 +2,11 @@ import { MAX_HOLD_MS } from './course.js'
 import { renderRainGardenMusic } from './rain-garden-music.js'
 
 const holdLength = MAX_HOLD_MS / 1000
-const chimes = [
-  [587.33, 739.99, 880],
-  [659.25, 783.99, 987.77],
-  [739.99, 880, 1174.66],
-  [880, 1174.66, 1479.98],
-]
+const landingSounds = {
+  normal: { pitch: 349.23, duration: 0.104, ring: 2.02, ringVolume: 0.041, tap: 1160 },
+  perfect: { pitch: 587.33, duration: 0.218, ring: 2, ringVolume: 0.034, tap: 1380 },
+  miss: { pitch: 146.83, duration: 0.135, ring: 2, ringVolume: 0.021, tap: 560 },
+}
 
 export function createGameAudio({ muted, onChange }) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext
@@ -21,7 +20,6 @@ export function createGameAudio({ muted, onChange }) {
   let chargeCue
   let flightCue
   let landingCue
-  let melodyCue
 
   function isOn() {
     return context?.state === 'running' && !muted
@@ -31,7 +29,7 @@ export function createGameAudio({ muted, onChange }) {
     if (!context) return
     const now = context.currentTime
     master.gain.setTargetAtTime(muted || hidden ? 0 : 1, now, 0.018)
-    music.gain.setTargetAtTime(melodyCue ? 0.16 : chargeCue || flightCue ? 0.24 : 0.42, now, 0.06)
+    music.gain.setTargetAtTime(chargeCue || flightCue ? 0.24 : 0.42, now, 0.06)
   }
 
   async function wake() {
@@ -91,18 +89,18 @@ export function createGameAudio({ muted, onChange }) {
     const oscillator = context.createOscillator()
     oscillator.type = wave
     oscillator.frequency.setValueAtTime(pitch, at)
-    oscillator.frequency.exponentialRampToValueAtTime(end, at + duration)
+    if (end !== pitch) oscillator.frequency.exponentialRampToValueAtTime(end, at + duration)
     voice(bus, oscillator, oscillator, at, duration, volume, attack)
   }
 
-  function rustle(bus, at, duration, { pitch, end, volume, attack, type }) {
+  function rustle(bus, at, duration, { pitch, end = pitch, volume, attack, type }) {
     const source = context.createBufferSource()
     const filter = context.createBiquadFilter()
     source.buffer = noise
     filter.type = type
     filter.Q.value = 0.7
     filter.frequency.setValueAtTime(pitch, at)
-    filter.frequency.exponentialRampToValueAtTime(end, at + duration)
+    if (end !== pitch) filter.frequency.exponentialRampToValueAtTime(end, at + duration)
     source.connect(filter)
     voice(bus, source, filter, at, duration, volume, attack)
   }
@@ -135,8 +133,6 @@ export function createGameAudio({ muted, onChange }) {
   function clear() {
     retire(landingCue)
     landingCue = null
-    retire(melodyCue)
-    melodyCue = null
     stopCharge()
     stopFlight()
   }
@@ -210,45 +206,17 @@ export function createGameAudio({ muted, onChange }) {
     })
   }
 
-  function land(kind, streak = 1) {
+  function land(kind) {
     stopFlight()
     if (!isOn() || hidden) return
     retire(landingCue)
     landingCue = {}
     const bus = connectCue(landingCue)
     const now = context.currentTime + 0.005
-    const missed = kind === 'miss'
-    tone(bus, now, missed ? 0.23 : 0.145, { pitch: missed ? 103 : 172, end: missed ? 52 : 78, volume: 0.28, wave: 'triangle' })
-    rustle(bus, now, missed ? 0.25 : 0.1, { pitch: missed ? 580 : 1150, end: 310, volume: 0.21, attack: 0.01, type: 'lowpass' })
-    if (kind === 'perfect') {
-      const notes = chimes[Math.min(streak - 1, chimes.length - 1)]
-      notes.forEach((pitch, index) => {
-        const at = now + 0.024 + index * 0.058
-        tone(bus, at, 0.38 + index * 0.085, { pitch, volume: 0.19 - index * 0.025 })
-        tone(bus, at, 0.15, { pitch: pitch * 2.01, volume: 0.045 })
-      })
-    }
-  }
-
-  function playCaseMelody() {
-    if (!isOn() || hidden) return
-    retire(melodyCue)
-    const cue = {}
-    melodyCue = cue
-    const bus = connectCue(cue)
-    const start = context.currentTime + 0.14
-    const notes = [[0, 440], [0.18, 587.33], [0.36, 739.99], [0.63, 880], [0.81, 659.25], [1.08, 587.33]]
-    notes.forEach(([offset, pitch]) => {
-      tone(bus, start + offset, 0.38, { pitch, volume: 0.13, wave: 'triangle' })
-      tone(bus, start + offset + 0.073, 0.23, { pitch: pitch * 2, volume: 0.031 })
-    })
-    updateMix()
-    setTimeout(() => {
-      if (melodyCue !== cue) return
-      retire(cue)
-      melodyCue = null
-      updateMix()
-    }, 1630)
+    const { pitch, duration, ring, ringVolume, tap } = landingSounds[kind]
+    tone(bus, now, duration, { pitch, volume: 0.142, attack: 0.006 })
+    tone(bus, now, 0.064, { pitch: pitch * ring, volume: ringVolume, attack: 0.005 })
+    rustle(bus, now, 0.043, { pitch: tap, volume: 0.053, attack: 0.004, type: 'bandpass' })
   }
 
   function toggle() {
@@ -265,5 +233,5 @@ export function createGameAudio({ muted, onChange }) {
     updateMix()
   }
 
-  return { available: Boolean(AudioContext), startCharge, stopCharge, takeOff, stopFlight, land, playCaseMelody, toggle, clear, setHidden }
+  return { available: Boolean(AudioContext), startCharge, stopCharge, takeOff, stopFlight, land, toggle, clear, setHidden }
 }

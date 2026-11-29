@@ -37,6 +37,7 @@ export async function loadYuhuatang() {
   mat.castShadow = true
   mat.receiveShadow = true
   nap.add(mat, sleeper)
+  nap.scale.setScalar(1.34)
   nap.visible = false
   carry.visible = false
   return {

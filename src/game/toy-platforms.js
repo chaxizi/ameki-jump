@@ -6,7 +6,8 @@ const pixel = new THREE.BoxGeometry(1, 1, 1)
 const bead = new THREE.SphereGeometry(0.5, 18, 12)
 const round = new THREE.CylinderGeometry(0.5, 0.5, 1, 36)
 const spool = new THREE.CylinderGeometry(0.5, 0.4, 1, 36)
-const caseBox = new RoundedBoxGeometry(1, 1, 1, 4, 0.24)
+const handheldShell = new RoundedBoxGeometry(1, 1, 1, 3, 0.155)
+const anvilHead = new RoundedBoxGeometry(1, 1, 1, 2, 0.045)
 const coil = new THREE.TorusGeometry(0.5, 0.07, 8, 28).rotateX(-Math.PI / 2)
 const handle = new THREE.TorusGeometry(0.5, 0.112, 10, 36)
 const earShape = new THREE.Shape()
@@ -25,14 +26,15 @@ const colors = Object.fromEntries(Object.entries({
   puzzle: 0x362f50, vanilla: 0xffeed2, yellow: 0xffca62, blue: 0x5fa5ee, mint: 0x60d9b3,
   coral: 0xf1788a, mandarin: 0xf4915a, button: 0x9769cb, buttonTop: 0xbe93f6, thread: 0xfce1ee,
   cat: 0xf3ac74, catBase: 0xce795e, rabbit: 0xf7e1f5, rabbitBase: 0xc4a4df, pink: 0xf48eac, ink: 0x41314b,
-  caseShell: 0xf9f5fb, caseUnder: 0xdfddec, caseRim: 0xe9e4f5, caseWell: 0xafa5c5, buds: 0xfffaff,
-  ledOff: 0x82999c,
-  iron: 0x423f56, forgeEdge: 0x655870, forgeBase: 0x322c41,
+  capEdge: 0xdfddec, iron: 0x4b485c, forgeEdge: 0x726c86, forgeBase: 0x3d394d,
+  consoleEdge: 0x35334b, consoleScreen: 0x252f48, consoleGlint: 0x546381, consoleButtons: 0x332941,
+  controllerBlue: 0x65cde4, controllerRed: 0xf47691, heartBacking: 0xd7c4ec, heartPatch: 0xcf5d87, seams: 0xf7dce9,
   oxide: 0xc07048, jade: 0x569c98, label: 0xffefd1, ceramic: 0xeee4fb, espresso: 0x7b493f,
   foam: 0xf2c593, milkTea: 0xcf9d74, teaSeal: 0xc2b1ee, pearl: 0x6d4966,
 }).map(([name, color]) => [name, new THREE.MeshStandardMaterial({ color, roughness: 0.68 })]))
-colors.caseShell.roughness = 0.36
-const ledOn = new THREE.MeshBasicMaterial({ color: 0x6aefb0, toneMapped: false })
+colors.consoleScreen.roughness = 0.28
+colors.forgeEdge.roughness = 0.58
+colors.forgeEdge.metalness = 0.12
 
 function solid(parent, geometry, color, x, y, z, width, height, depth) {
   const mesh = piece(parent, geometry, colors[color], x, y, z, width, height, depth)
@@ -41,9 +43,9 @@ function solid(parent, geometry, color, x, y, z, width, height, depth) {
   return mesh
 }
 
-function hingedLid(parent, { x = 0, y, z, angle, duration, axis = 'x' }) {
+function hingedLid(parent, { y, z, angle, duration }) {
   const pivot = new THREE.Group()
-  pivot.position.set(x, y, z)
+  pivot.position.set(0, y, z)
   parent.add(pivot)
   let openedAt
   return {
@@ -53,8 +55,8 @@ function hingedLid(parent, { x = 0, y, z, angle, duration, axis = 'x' }) {
       if (openedAt === undefined) return false
       const progress = reducedMotion ? 1 : THREE.MathUtils.smoothstep(now - openedAt, 0, duration)
       const rotation = angle * progress
-      if (pivot.rotation[axis] === rotation) return false
-      pivot.rotation[axis] = rotation
+      if (pivot.rotation.x === rotation) return false
+      pivot.rotation.x = rotation
       return true
     },
   }
@@ -285,61 +287,16 @@ function makeButton(group, { halfX }, height) {
   return {}
 }
 
-function makeEarbuds(group, { halfX, halfZ }, height) {
-  const w = halfX * 2
-  const d = halfZ * 2
-  solid(group, caseBox, 'caseShell', 0, -(height + 0.20) / 2, 0, w, height - 0.20, d)
-  solid(group, caseBox, 'caseUnder', 0, -0.222, 0, w * 0.992, 0.061, d * 0.992)
-  solid(group, caseBox, 'caseRim', 0, -0.16, 0, w * 0.94, 0.26, d * 0.93)
-  solid(group, box, 'caseRim', 0, -0.06, 0, 0.61, 0.12, d * 0.75)
-  const interior = new THREE.Group()
-  interior.visible = false
-  group.add(interior)
-  for (const side of [-1, 1]) {
-    const x = side * 0.59
-    const well = piece(interior, bead, colors.caseWell, x, -0.022, -0.092, 0.61, 0.055, 0.92)
-    well.rotation.y = side * -0.31
-    const stem = solid(interior, box, 'buds', x, 0.038, 0.029, 0.163, 0.117, 0.55)
-    stem.rotation.y = side * -0.37
-    solid(interior, bead, 'buds', x * 1.12, 0.078, -0.16, 0.38, 0.23, 0.3)
-    piece(interior, bead, colors.ink, x * 1.12, 0.09, -0.017, 0.101, 0.075, 0.035)
-  }
-  const hingeX = -halfX * 0.88
-  const lid = hingedLid(group, { x: hingeX, y: -0.21, z: -0.1, angle: 2.16, duration: 425, axis: 'y' })
-  solid(lid.pivot, caseBox, 'caseShell', -hingeX, 0.094, 0.1, w, 0.232, d)
-  piece(lid.pivot, caseBox, colors.caseUnder, -hingeX, -0.01, 0.1, w * 0.87, 0.064, d * 0.86)
-  solid(group, round, 'buckle', hingeX, -0.176, -0.1, 0.2, 0.16, 0.2)
-  const led = piece(group, bead, colors.ledOff, 0, -0.39, halfZ + 0.012, 0.094, 0.09, 0.042)
-  piece(group, caseBox, colors.caseWell, 0, -height + 0.13, halfZ + 0.003, 0.31, 0.073, 0.033)
-  let playedAt
-  return {
-    touch(_perfect, now) {
-      lid.open(now)
-      playedAt ??= now
-    },
-    update(now, reducedMotion) {
-      const opening = lid.update(now, reducedMotion)
-      if (opening) interior.visible = lid.pivot.rotation.y > 0.82
-      const active = playedAt !== undefined && now - playedAt < 1630
-      const illuminated = active && (reducedMotion || Math.floor((now - playedAt) / 180) % 2 === 0)
-      const material = illuminated ? ledOn : colors.ledOff
-      if (led.material === material) return opening
-      led.material = material
-      return true
-    },
-  }
-}
-
 function makeBottle(group, { halfX }, height) {
   const d = halfX * 2
   solid(group, round, 'oxide', 0, -(height + 0.17) / 2, 0, d * 0.94, height - 0.17, d * 0.94)
   solid(group, round, 'label', 0, -0.555, 0, d * 0.952, 0.39, d * 0.952)
   piece(group, round, colors.jade, 0, -0.648, 0, d * 0.96, 0.075, d * 0.96)
-  solid(group, round, 'caseUnder', 0, -0.215, 0, d * 0.86, 0.108, d * 0.86)
+  solid(group, round, 'capEdge', 0, -0.215, 0, d * 0.86, 0.108, d * 0.86)
   solid(group, round, 'vanilla', 0, -0.116, 0, d * 0.981, 0.232, d * 0.981)
   for (let i = 0; i < 20; i += 1) {
     const angle = i * Math.PI / 10
-    const ridge = piece(group, box, colors.caseUnder, Math.sin(angle) * halfX * 0.976, -0.112, Math.cos(angle) * halfX * 0.976, 0.048, 0.15, 0.029)
+    const ridge = piece(group, box, colors.capEdge, Math.sin(angle) * halfX * 0.976, -0.112, Math.cos(angle) * halfX * 0.976, 0.048, 0.15, 0.029)
     ridge.rotation.y = angle
   }
   const capsule = piece(group, box, colors.oxide, 0.03, -0.505, halfX * 0.956, 0.191, 0.073, 0.019)
@@ -355,7 +312,8 @@ foamShape.bezierCurveTo(-0.08, -0.11, -0.28, 0.01, -0.2, 0.13)
 foamShape.bezierCurveTo(-0.148, 0.22, -0.03, 0.21, 0, 0.11)
 foamShape.bezierCurveTo(0.03, 0.21, 0.148, 0.22, 0.2, 0.13)
 foamShape.bezierCurveTo(0.28, 0.01, 0.08, -0.11, 0, -0.19)
-const foamHeart = new THREE.ShapeGeometry(foamShape).rotateX(-Math.PI / 2)
+const heart = new THREE.ShapeGeometry(foamShape)
+const flatHeart = heart.clone().rotateX(-Math.PI / 2)
 
 function makeCoffee(group, { halfX }, height) {
   const d = halfX * 2
@@ -364,21 +322,39 @@ function makeCoffee(group, { halfX }, height) {
   const mugHandle = solid(group, handle, 'ceramic', halfX * 1.09, -height * 0.48, 0, 0.65, 0.59, 0.49)
   mugHandle.rotation.y = -0.18
   piece(group, coil, colors.vanilla, 0, -0.03, 0, d * 0.89, 0.53, d * 0.89)
-  const art = piece(group, foamHeart, colors.foam, 0.21, 0.005, 0.1, 1, 1, 1)
+  const art = piece(group, flatHeart, colors.foam, 0.21, 0.005, 0.1, 1, 1, 1)
   art.rotation.y = 0.23
   return {}
 }
 
+const cupWall = new THREE.CylinderGeometry(0.5, 0.39, 1, 48, 1, true)
+const teaGlass = new THREE.MeshStandardMaterial({
+  color: 0xf7d1ae, transparent: true, opacity: 0.27, depthWrite: false,
+  roughness: 0.24, side: THREE.FrontSide,
+})
+const teaBody = new THREE.MeshStandardMaterial({
+  color: 0xbd906d, transparent: true, opacity: 0.62, depthWrite: false,
+  roughness: 0.82, side: THREE.FrontSide,
+})
+
 function makeMilkTea(group, { halfX }, height) {
   const d = halfX * 2
-  solid(group, spool, 'milkTea', 0, -(height + 0.068) / 2, 0, d * 0.951, height - 0.068, d * 0.951)
+  const wallHeight = height - 0.075
+  const wallY = -height + wallHeight / 2
+  const glass = piece(group, cupWall, teaGlass, 0, wallY, 0, d * 0.978, wallHeight, d * 0.978)
+  glass.renderOrder = 2
+  const tea = piece(group, cupWall, teaBody, 0, wallY, 0, d * 0.952, wallHeight, d * 0.952)
+  tea.renderOrder = 1
+  solid(group, round, 'milkTea', 0, -height + 0.027, 0, d * 0.779, 0.054, d * 0.779)
   solid(group, round, 'teaSeal', 0, -0.074, 0, d, 0.116, d)
   solid(group, round, 'vanilla', 0, -0.009, 0, d * 0.87, 0.018, d * 0.87)
-  for (let i = 0; i < 16; i += 1) {
-    const angle = i * Math.PI / 8 + 0.17
-    const heightAboveBase = 0.09 + (i % 3) * 0.087
-    const radius = halfX * (0.75 + 0.18 * heightAboveBase / height)
-    piece(group, bead, colors.pearl, Math.sin(angle) * radius, -height + heightAboveBase, Math.cos(angle) * radius, 0.158, 0.16, 0.158)
+  for (let i = 0; i < 18; i += 1) {
+    const angle = i * 2.399963
+    const pearl = 0.15 + (i % 3) * 0.018
+    const heightAboveBase = 0.115 + ((i * 7) % 13) * 0.014
+    const cupRadius = d * 0.952 * (0.39 + 0.11 * (heightAboveBase - pearl / 2) / wallHeight)
+    const radius = Math.sqrt((i + 0.7) / 18) * (cupRadius - pearl / 2 - 0.034)
+    piece(group, bead, colors.pearl, Math.sin(angle) * radius, -height + heightAboveBase, Math.cos(angle) * radius, pearl, pearl, pearl)
   }
   const straw = solid(group, round, 'teaSeal', -0.33, 0.137, -0.19, 0.135, 0.359, 0.135)
   straw.rotation.z = 0.23
@@ -421,22 +397,67 @@ function makeCrystal(group, { halfX, halfZ }, height) {
 function makeAnvil(group, { halfX, halfZ }, height) {
   const w = halfX * 2
   const d = halfZ * 2
-  solid(group, pixel, 'forgeBase', 0, -height + 0.103, 0, w * 0.77, 0.206, d * 0.84)
-  solid(group, box, 'forgeEdge', 0, -height + 0.237, 0, w * 0.65, 0.097, d * 0.74)
-  solid(group, box, 'iron', 0, -0.56, 0, w * 0.43, height - 0.49, d * 0.53)
-  solid(group, pixel, 'iron', 0, -0.17, 0, w, 0.34, d)
-  piece(group, pixel, colors.forgeEdge, 0, -0.014, 0, w - 0.064, 0.028, d - 0.063).receiveShadow = true
+  solid(group, anvilHead, 'forgeBase', 0, -height + 0.096, 0, w * 0.78, 0.192, d * 0.83)
+  solid(group, anvilHead, 'forgeEdge', 0, -height + 0.225, 0, w * 0.67, 0.098, d * 0.73)
+  solid(group, box, 'iron', 0, -(height + 0.065) / 2, 0, w * 0.45, height - 0.47, d * 0.53)
+  solid(group, anvilHead, 'forgeEdge', 0, -0.177, 0, w, 0.354, d)
+  for (const x of [-0.61, 0.61]) {
+    piece(group, bead, colors.iron, x, -0.195, halfZ, 0.092, 0.088, 0.036)
+  }
+  return {}
+}
+
+function makeHandheld(group, { halfX, halfZ }, height) {
+  const w = halfX * 2
+  const d = halfZ * 2
+  const controllerX = halfX - 0.285
+  solid(group, handheldShell, 'consoleEdge', 0, -(height + 0.055) / 2, 0, w, height - 0.055, d)
+  solid(group, box, 'consoleScreen', 0, -0.042, 0, (w - 1.08) * 0.92, 0.084, d * 0.84)
+  piece(group, box, colors.consoleGlint, 0, 0.005, -halfZ * 0.73, w * 0.53, 0.012, 0.026)
   for (const side of [-1, 1]) {
-    piece(group, pixel, colors.ironEdge, side * 0.53, -0.078, halfZ + 0.004, 0.29, 0.054, 0.012)
+    const x = side * controllerX
+    const color = side < 0 ? 'controllerBlue' : 'controllerRed'
+    solid(group, handheldShell, color, x, -0.115, 0, 0.57, 0.23, d * 0.985)
+    const z = side * 0.256
+    solid(group, round, 'consoleButtons', x, 0.034, z, 0.225, 0.077, 0.225)
+    piece(group, round, colors.consoleGlint, x, 0.076, z, 0.173, 0.016, 0.173)
+    for (const [dx, dz] of [[-0.08, 0], [0.08, 0], [0, -0.079], [0, 0.079]]) {
+      piece(group, round, colors.consoleButtons, x + dx, 0.014, -z + dz, 0.079, 0.035, 0.079)
+    }
+  }
+  for (const x of [-0.48, 0.48]) {
+    piece(group, box, colors.consoleGlint, x, -0.202, halfZ + 0.002, 0.265, 0.028, 0.021)
+  }
+  return {}
+}
+
+function makeHeartCube(group, { halfX, halfZ }, height) {
+  const w = halfX * 2
+  const d = halfZ * 2
+  solid(group, box, 'heartBacking', 0, -height + 0.095, 0, w * 0.937, 0.19, d * 0.937)
+  solid(group, handheldShell, 'vanilla', 0, -(height - 0.097) / 2 - 0.041, 0, w, height - 0.174, d)
+  solid(group, box, 'seams', 0, -0.071, 0, w * 0.93, 0.142, d * 0.93)
+  piece(group, flatHeart, colors.heartPatch, 0, 0.005, 0.02, 2.12, 1, 2.12).receiveShadow = true
+  for (let i = 0; i < 4; i += 1) {
+    const side = new THREE.Group()
+    side.rotation.y = i * Math.PI / 2
+    group.add(side)
+    const z = i % 2 ? halfX : halfZ
+    piece(side, box, colors.heartBacking, 0, -0.69, z, 1.11, 0.98, 0.118)
+    piece(side, box, colors.seams, 0, -0.69, z + 0.058, 0.97, 0.84, 0.046)
+    piece(side, heart, colors.heartPatch, 0, -0.683, z + 0.083, 1.47, 1.47, 1)
+    for (const x of [-0.61, 0.61]) {
+      piece(side, bead, colors.mint, x, -0.22, z - 0.018, 0.084, 0.085, 0.092)
+    }
   }
   return {}
 }
 
 const toys = {
   chest: makeChest, clock: makeClock, puzzle: makePuzzle, cat: makeAnimal,
-  rabbit: makeAnimal, button: makeButton, earbuds: makeEarbuds,
+  rabbit: makeAnimal, button: makeButton,
   bottle: makeBottle, coffee: makeCoffee, milkTea: makeMilkTea,
-  crystal: makeCrystal, anvil: makeAnvil,
+  crystal: makeCrystal, anvil: makeAnvil, handheld: makeHandheld, heartCube: makeHeartCube,
 }
 
 export function makeToyPlatform(group, platform, height) {

@@ -241,9 +241,9 @@ async function play() {
     if (jump.landing === target) {
       const bounce = target.kind === 'chest' && jump.perfect
       const previousScore = score
-      const { streak, points } = jump.assisted ? { streak: centerStreak, points: 1 } : scoreLanding(centerStreak, jump.perfect)
+      const { streak, points } = scoreLanding(centerStreak, jump.perfect)
       centerStreak = streak
-      audio.land(jump.perfect ? 'perfect' : 'normal', streak)
+      audio.land(jump.perfect ? 'perfect' : 'normal')
       updateScore(points)
       view.showPoints(position, points, jump.perfect)
       danceQueued ||= crossedDanceMilestone(previousScore, score)
@@ -254,12 +254,10 @@ async function play() {
       view.setRoute(trail, current, target)
       view.touchPlatform(current, jump.perfect, now)
       aimAtTarget()
-      const feedback = bounce ? '箱盖打开，自动弹射。' :
-        jump.assisted ? '弹射落地。' :
-        jump.perfect ? `连续命中圆心 ${streak} 次，` : ''
+      const move = bounce ? '箱盖打开，自动弹射。' : jump.assisted ? '弹射命中圆心。' : ''
+      const combo = jump.perfect ? `连续命中圆心 ${streak} 次，` : ''
       const hint = target.kind === 'chest' ? '下一块是弹射箱，踩中圆心可以自动弹射。' : ''
-      status.textContent = `${feedback}获得 ${points} 分，当前 ${score} 分。${hint}`
-      if (current.kind === 'earbuds') audio.playCaseMelody()
+      status.textContent = `${move}${combo}获得 ${points} 分，当前 ${score} 分。${hint}`
       if (bounce) launch(planChestLaunch(position, target), 0.72, performance.now())
     } else {
       centerStreak = 0

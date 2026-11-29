@@ -69,6 +69,10 @@ export async function createScene(container) {
   const focus = new THREE.Vector3()
   const wantedFocus = new THREE.Vector3()
   const projected = new THREE.Vector3()
+  const visibleBounds = new THREE.Frustum()
+  const projectionView = new THREE.Matrix4()
+  const napSphere = new THREE.Sphere()
+  const napBounds = yuhuatang && new THREE.Box3().setFromObject(yuhuatang.nap).getBoundingSphere(new THREE.Sphere())
   const worldPlatforms = new Map()
   const popups = new Set()
   let width = 0
@@ -81,7 +85,8 @@ export async function createScene(container) {
   let gestureStartFacing
   let current
   let next
-  let napOnRoute = false
+  let napIndex
+  let cuddling = false
   let dirty = true
   let wasAnimating = false
   let lastPlatformFrame = -1
@@ -130,12 +135,17 @@ export async function createScene(container) {
     frame()
     targetMarker.setPlatform(next)
     if (yuhuatang) {
-      napOnRoute = current.index % 8 === 2
-      const alongZ = next.direction === Math.PI
-      const x = THREE.MathUtils.lerp(current.x, next.x, 0.3) - (alongZ ? 2.95 : 0)
-      const z = THREE.MathUtils.lerp(current.z, next.z, 0.3) - (alongZ ? 0 : 2.95)
-      yuhuatang.nap.position.set(x, FLOOR_Y, z)
-      yuhuatang.nap.visible = napOnRoute
+      if (immediate) {
+        napIndex = undefined
+        yuhuatang.nap.visible = false
+      }
+      if (napIndex === undefined && current.index % 8 === 2) {
+        const alongZ = next.direction === Math.PI
+        const x = THREE.MathUtils.lerp(current.x, next.x, 0.34) - (alongZ ? 2.86 : 0)
+        const z = THREE.MathUtils.lerp(current.z, next.z, 0.34) - (alongZ ? 0 : 2.86)
+        yuhuatang.nap.position.set(x, FLOOR_Y, z)
+        napIndex = current.index
+      }
     }
     sun.target.position.set(wantedFocus.x, 0, wantedFocus.z)
     sun.position.copy(sun.target.position).add(sunOffset)
@@ -165,6 +175,22 @@ export async function createScene(container) {
     }
   }
 
+  function updateNapVisibility() {
+    if (napIndex === undefined) return
+    const nap = yuhuatang.nap
+    if (current.index > napIndex) {
+      visibleBounds.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      napSphere.center.copy(napBounds.center).add(nap.position)
+      napSphere.radius = napBounds.radius + 0.27
+      if (!visibleBounds.intersectsSphere(napSphere)) napIndex = undefined
+    }
+    const visible = napIndex !== undefined && !cuddling
+    if (nap.visible !== visible) {
+      nap.visible = visible
+      renderer.shadowMap.needsUpdate = true
+    }
+  }
+
   return {
     canvas: renderer.domElement,
     hasYuhuatang: Boolean(yuhuatang),
@@ -188,14 +214,14 @@ export async function createScene(container) {
     setPlayer(position, pose, direction, { pitch = 0, roll = 0, faceNow = false } = {}) {
       gestureStartFacing = undefined
       ameki.pose(pose, pitch, roll)
-      if (yuhuatang) yuhuatang.nap.visible = napOnRoute
+      cuddling = false
       placePlayer(position)
       desiredFacing = direction
       if (faceNow) facing = direction
     },
     performGesture(position, kind, progress, reducedMotion) {
       const lift = ameki.gesture(kind, progress, reducedMotion)
-      if (yuhuatang) yuhuatang.nap.visible = napOnRoute && kind !== 'cuddle'
+      cuddling = kind === 'cuddle'
       placePlayer(position, lift)
       gestureStartFacing ??= facing
       const blend = THREE.MathUtils.smoothstep(progress, 0, 0.2)
@@ -265,6 +291,8 @@ export async function createScene(container) {
       camera.bottom = -span / 2
       camera.top = span / 2
       camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+      updateNapVisibility()
       renderer.render(scene, camera)
       positionPopups()
       dirty = false
