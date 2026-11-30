@@ -23,7 +23,7 @@ const styles = {
   milkTea: { kind: 'milkTea', halfX: 0.68, halfZ: 0.68, y: 0.43, perfectRadius: 0.21 },
   crystal: { kind: 'crystal', halfX: 0.84, halfZ: 0.84, y: 0.85 },
   anvil: { kind: 'anvil', halfX: 0.94, halfZ: 0.67, y: 0.26 },
-  handheld: { kind: 'handheld', halfX: 1.49, halfZ: 0.64, y: -0.38, cornerRatio: 0.31, perfectRadius: 0.19 },
+  handheld: { kind: 'handheld', halfX: 1.49, halfZ: 0.636, y: -0.657, cornerRadius: 0.206, perfectRadius: 0.19 },
   heartCube: { kind: 'heartCube', halfX: 0.93, halfZ: 0.93, y: 0.64, cornerRatio: 0.22 },
 }
 const courseStyles = [
@@ -97,8 +97,8 @@ function contains(platform, x, z) {
   if (roundPlatforms.has(platform.kind)) {
     return Math.hypot(dx, dz) <= platform.halfX * outlineRadius(platform.kind, Math.atan2(dz, dx))
   }
-  const radiusX = platform.cornerRatio ? platform.halfX * platform.cornerRatio : 0.15
-  const radiusZ = platform.cornerRatio ? platform.halfZ * platform.cornerRatio : 0.15
+  const radiusX = platform.cornerRatio ? platform.halfX * platform.cornerRatio : platform.cornerRadius ?? 0.15
+  const radiusZ = platform.cornerRatio ? platform.halfZ * platform.cornerRatio : platform.cornerRadius ?? 0.15
   const cornerX = Math.max(0, Math.abs(dx) - platform.halfX + radiusX) / radiusX
   const cornerZ = Math.max(0, Math.abs(dz) - platform.halfZ + radiusZ) / radiusZ
   return Math.hypot(cornerX, cornerZ) <= 1

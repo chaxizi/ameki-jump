@@ -60,11 +60,11 @@ export function makePlatform(platform) {
 
   if (kind === 'cube') {
     layer(box, 'darkGrape', -height, -0.77, width * 0.93, depth * 0.93)
-    layer(box, 'grape', -0.85, -0.13, width, depth)
-    layer(box, 'lilac', -0.25, 0, width, depth)
+    layer(box, 'grape', -0.80, -0.21, width, depth)
+    layer(box, 'lilac', -0.21, 0, width, depth)
   } else if (kind === 'tile') {
-    layer(box, 'tangerine', -height, -0.15, width, depth)
-    layer(box, 'apricot', -0.26, 0, width, depth)
+    layer(box, 'tangerine', -height, -0.21, width, depth)
+    layer(box, 'apricot', -0.21, 0, width, depth)
     piece(group, box, shades.butter, 0, -0.38, halfZ, width * 0.52, 0.115, 0.055)
     piece(group, box, shades.butter, halfX, -0.38, 0, 0.055, 0.115, depth * 0.52)
   } else if (kind === 'disc') {
