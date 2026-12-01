@@ -8,7 +8,12 @@ const landingSounds = {
   miss: { pitch: 146.83, duration: 0.135, ring: 2, ringVolume: 0.021, tap: 560 },
 }
 
-export function createGameAudio({ muted, onChange }) {
+function chargePitch(power, [enter, leave]) {
+  const throughWindow = Math.max(0, Math.min(leave - enter, power - enter))
+  return 168 * 2 ** (1.33 * (power - 0.78 * throughWindow))
+}
+
+export function createGameAudio({ muted, onChange, withMusic = true }) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext
   let context
   let master
@@ -54,7 +59,7 @@ export function createGameAudio({ muted, onChange }) {
       if (!isOn() || hidden) return false
       onChange(true, muted)
       updateMix()
-      if (!musicStarted) {
+      if (withMusic && !musicStarted) {
         musicStarted = true
         setTimeout(() => {
           renderRainGardenMusic().then(track => {
@@ -156,9 +161,8 @@ export function createGameAudio({ muted, onChange }) {
     for (let i = 0; i < pitch.length; i += 1) {
       const t = i / (pitch.length - 1)
       const power = (elapsed + t * duration) / holdLength
-      const throughWindow = Math.max(0, Math.min(leave - enter, power - enter))
       // The glide briefly flattens and warms as it passes through the center window.
-      pitch[i] = 168 * 2 ** (1.33 * (power - 0.78 * throughWindow))
+      pitch[i] = chargePitch(power, guide)
       const center = leave > enter ? (power - (enter + leave) / 2) / ((leave - enter) / 2) : 3
       const edge = Math.min(1, t * duration / 0.095, (1 - t) * duration / 0.12)
       swell[i] = Math.sin(edge * Math.PI / 2) * (0.078 + 0.023 * Math.exp(-(center ** 2)))
@@ -175,7 +179,7 @@ export function createGameAudio({ muted, onChange }) {
     }
   }
 
-  async function takeOff(milliseconds, charge, launchedAt, assisted) {
+  async function takeOff(milliseconds, charge, launchedAt, assisted, guide, layers) {
     stopCharge()
     stopFlight()
     if (muted || hidden) return
@@ -189,21 +193,19 @@ export function createGameAudio({ muted, onChange }) {
     if (remaining <= 0.04) return
     const bus = connectCue(cue)
     const now = context.currentTime + 0.005
-    rustle(bus, now, remaining, { pitch: 850 + charge * 450, end: 480, volume: 0.25, attack: 0.095, type: 'bandpass' })
+    if (!layers || layers.has('wind')) {
+      rustle(bus, now, remaining, { pitch: 540 + charge * 120, end: 320, volume: 0.068, attack: 0.16, type: 'lowpass' })
+    }
     if (elapsed < 0.13) {
-      tone(bus, now, Math.min(remaining, 0.25), { pitch: 205, end: 540 + charge * 180, volume: 0.2, attack: 0.024, wave: 'triangle' })
-      if (assisted) {
+      if (!layers || layers.has('lift')) {
+        const pitch = chargePitch(charge, guide)
+        tone(bus, now, remaining * 0.62, { pitch, end: pitch * 1.19, volume: 0.078, attack: 0.018 })
+      }
+      if (assisted && (!layers || layers.has('assist'))) {
         tone(bus, now + 0.045, 0.19, { pitch: 390, end: 930, volume: 0.14, wave: 'triangle' })
         tone(bus, now + 0.12, 0.17, { pitch: 587.33, end: 1174.66, volume: 0.095 })
       }
     }
-    const ripples = [[0.29, 720, 910, 0.12], [0.56, 640, 530, 0.095], [0.76, 480, 320, 0.078]]
-    ripples.forEach(([progress, pitch, end, volume]) => {
-      const offset = duration * progress - elapsed
-      if (offset < 0) return
-      const lift = 1 + charge * 0.2
-      tone(bus, now + offset, remaining - offset, { pitch: pitch * lift, end: end * lift, volume, attack: 0.027 })
-    })
   }
 
   function land(kind) {
@@ -233,5 +235,5 @@ export function createGameAudio({ muted, onChange }) {
     updateMix()
   }
 
-  return { available: Boolean(AudioContext), startCharge, stopCharge, takeOff, stopFlight, land, toggle, clear, setHidden }
+  return { available: Boolean(AudioContext), wake, startCharge, stopCharge, takeOff, stopFlight, land, toggle, clear, setHidden }
 }

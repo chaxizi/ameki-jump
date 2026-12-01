@@ -1,0 +1,59 @@
+/* Hallmark: Ameki Jump project palette, listening workbench, phase timeline. */
+/* Critique: keep playback and its three stages together above the sound list. */
+@import './tokens.css';
+
+:root {
+  --player: #35295d;
+  --player-muted: #ded2f6;
+  --charge: #d6c3ff;
+  --flight: #b8e5d6;
+  --land: #ffda99;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-edge) var(--color-page); }
+::selection { color: var(--player); background: var(--charge); }
+body { margin: 0; background: var(--color-page); color: var(--color-ink); font: 1rem/1.55 var(--font-body); }
+main { max-width: 62rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem) 3rem; }
+header { margin-bottom: 1.6rem; }
+header a { display: inline-flex; align-items: center; gap: .55rem; color: var(--color-ink); font-weight: 700; text-decoration: none; }
+header a:hover { text-decoration: underline; }
+header img { width: 2rem; height: 2rem; }
+h1, h2, p { margin: 0; }
+h1, h2 { min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.2; }
+h2 { font-size: 1.22rem; }
+.intro, .variants p { color: var(--color-muted); margin: .6rem 0 1.4rem; }
+.player { padding: clamp(1.15rem, 3vw, 2rem); background: var(--player); color: var(--color-white); border-radius: 1.25rem; }
+.transport, .readout { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.transport h2 { font-size: 1.5rem; }
+.transport p, .readout { color: var(--player-muted); font-size: .9rem; }
+button { cursor: pointer; font: inherit; }
+button:disabled, .track button:disabled { background: var(--color-control); color: var(--color-muted); cursor: default; }
+button:active:enabled { transform: translateY(1px); }
+:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+.primary { flex-shrink: 0; background: var(--color-paper); color: var(--player); border: 0; border-radius: .65rem; padding: .65rem 1rem; font-weight: 700; }
+.primary:focus-visible { outline-color: var(--charge); }
+.primary:hover:enabled { background: var(--charge); }
+.timeline { position: relative; display: grid; grid-template-columns: 3fr 6fr 1fr; gap: 4px; margin: 1.6rem 0 .6rem; }
+.timeline span { background: var(--charge); color: var(--player); padding: .55rem .35rem; text-align: center; font-size: .9rem; font-weight: 650; border-radius: .32rem; white-space: nowrap; }
+.timeline span:nth-child(2) { background: var(--flight); }
+.timeline span:nth-child(3) { background: var(--land); }
+#cursor { position: absolute; inset: -.3rem auto -.3rem 0; width: 3px; background: var(--color-focus); border: 1px solid var(--color-white); pointer-events: none; }
+.readout { font-variant-numeric: tabular-nums; }
+.library { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3rem); margin-top: 2rem; }
+.legend, .track { display: grid; grid-template-columns: 4.2rem 1fr 3.5rem; align-items: center; gap: .55rem; }
+.legend { margin-top: .8rem; padding-bottom: .45rem; font-size: .875rem; color: var(--color-muted); }
+.legend > :first-child, .legend > :last-child { text-align: center; }
+.track { border-top: 1px solid var(--color-edge); min-height: 3.1rem; }
+.track:has(button[aria-pressed="true"]) { background: var(--color-playfield); }
+.track input { margin: auto; width: 1.15rem; height: 1.15rem; accent-color: var(--color-accent); cursor: pointer; }
+.track button { justify-self: center; min-width: 2.75rem; min-height: 2.75rem; background: transparent; border: 0; color: var(--color-accent); font-size: .9rem; font-weight: 650; }
+.track button:hover { text-decoration: underline; }
+.variants p { font-size: .9rem; margin: .8rem 0 .45rem; }
+.variant { grid-template-columns: 1fr 3.5rem; }
+@media (max-width: 42rem) {
+  .library { grid-template-columns: minmax(0, 1fr); }
+  .transport { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { #cursor { display: none; } }

@@ -223,7 +223,7 @@ async function play() {
     jump = { ...flight, compression }
     touchedFloor = false
     setState('air')
-    void audio.takeOff(jump.duration, charge, started, jump.assisted)
+    void audio.takeOff(jump.duration, charge, started, jump.assisted, guide)
   }
 
   function land(now) {
